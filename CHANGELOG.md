@@ -5,7 +5,7 @@ All notable changes to Virtual Media Folders will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.3.1] - 2026-11-29
 
 Uploads made while viewing a folder. Thanks to [zodarazo](https://wordpress.org/support/users/zodarazo/) for the [report](https://wordpress.org/support/topic/no-visual-indication-when-image-files-are-uploading/).
 
