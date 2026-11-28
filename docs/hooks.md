@@ -42,7 +42,7 @@ Filter the folder to assign when a new attachment is uploaded.
 
 | Param | Type | Description |
 |-------|------|-------------|
-| `$folder_id` | `int` | Default folder term ID (from settings, or 0). |
+| `$folder_id` | `int` | Default folder term ID: the folder being viewed when uploading from a Media Library folder view (`0` for Uncategorized), otherwise the "Default folder for uploads" setting (or `0`). |
 | `$attachment_id` | `int` | The attachment post ID. |
 | `$metadata` | `array` | Attachment metadata (dimensions, EXIF, etc.). |
 

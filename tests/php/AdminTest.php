@@ -177,4 +177,130 @@ class AdminTest extends TestCase {
 
 		$this->assertSame( $metadata, $result );
 	}
+
+	/**
+	 * Data provider for uploads made while a folder is being viewed.
+	 *
+	 * @return array<string, array{0: string, 1: int}>
+	 */
+	public static function viewed_folder_provider(): array {
+		return [
+			'folder'        => [ '42', 42 ],
+			'uncategorized' => [ '0', 0 ],
+		];
+	}
+
+	/**
+	 * Test uploads from a folder view default to that folder instead of the setting.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'viewed_folder_provider' )]
+	public function test_assign_default_folder_uses_viewed_folder( string $posted, int $expected ): void {
+		$_POST = [ 'action' => 'upload-attachment', 'vmfo_upload_folder' => $posted ];
+
+		Functions\when( 'get_option' )->justReturn(
+			[ 'default_folder' => 5, 'show_all_media' => true, 'show_uncategorized' => true ]
+		);
+		Functions\when( 'wp_doing_ajax' )->justReturn( true );
+		Functions\when( 'wp_unslash' )->returnArg();
+		Functions\when( 'absint' )->alias( static fn( $value ) => abs( (int) $value ) );
+		Functions\when( 'get_term' )->justReturn( (object) [ 'term_id' => $expected ] );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+
+		Filters\expectApplied( 'vmfo_upload_folder' )
+			->once()
+			->with( $expected, 123, [] )
+			->andReturnFirstArg();
+
+		Functions\expect( 'wp_set_object_terms' )->times( $expected > 0 ? 1 : 0 );
+
+		try {
+			$this->assertSame( [], Admin::assign_default_folder( [], 123, 'create' ) );
+		} finally {
+			$_POST = [];
+		}
+	}
+
+	/**
+	 * Data provider for folder-view upload membership.
+	 *
+	 * @return array<string, array{string, array, bool, bool}>
+	 */
+	public static function upload_folder_membership_provider(): array {
+		return [
+			'assigned to viewed folder'          => [ '42', [ '42' ], false, true ],
+			'redirected to another folder'       => [ '42', [ '7' ], false, false ],
+			'redirected to child, children off'  => [ '42', [ '43' ], false, false ],
+			'redirected to child, children on'   => [ '42', [ '43' ], true, true ],
+			'uncategorized stays uncategorized'  => [ '0', [], false, true ],
+			'uncategorized redirected to folder' => [ '0', [ '7' ], false, false ],
+		];
+	}
+
+	/**
+	 * Test folder-view upload responses say whether the file belongs in the viewed folder.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'upload_folder_membership_provider' )]
+	public function test_add_upload_folders_to_js_for_folder_view_uploads(
+		string $viewed,
+		array $assigned,
+		bool $include_children,
+		bool $expected
+	): void {
+		$attachment = (object) [ 'ID' => 123 ];
+
+		$_POST = [ 'action' => 'upload-attachment', 'vmfo_upload_folder' => $viewed ];
+		Functions\when( 'wp_doing_ajax' )->justReturn( true );
+		Functions\when( 'wp_unslash' )->returnArg();
+		Functions\when( 'absint' )->alias( static fn( $value ) => abs( (int) $value ) );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		Functions\when( 'term_is_ancestor_of' )->alias(
+			static fn( $ancestor, $child ) => 42 === (int) $ancestor && 43 === (int) $child
+		);
+		Filters\expectApplied( 'vmfo_include_child_folders' )->andReturn( $include_children );
+		Functions\expect( 'wp_get_object_terms' )
+			->once()
+			->with( 123, 'vmfo_folder', [ 'fields' => 'ids' ] )
+			->andReturn( $assigned );
+
+		try {
+			$this->assertSame(
+				[ 'id' => 123, 'vmfoInUploadFolder' => $expected ],
+				Admin::add_upload_folders_to_js( [ 'id' => 123 ], $attachment )
+			);
+		} finally {
+			$_POST = [];
+		}
+	}
+
+	/**
+	 * Test other upload responses are left unchanged.
+	 */
+	public function test_add_upload_folders_to_js_ignores_other_uploads(): void {
+		$this->assertSame( [ 'id' => 123 ], Admin::add_upload_folders_to_js( [ 'id' => 123 ], (object) [ 'ID' => 123 ] ) );
+	}
+
+	/**
+	 * Test the viewed folder is ignored outside the media upload AJAX action.
+	 */
+	public function test_assign_default_folder_ignores_viewed_folder_for_other_actions(): void {
+		$_POST = [ 'action' => 'something-else', 'vmfo_upload_folder' => '42' ];
+
+		Functions\when( 'get_option' )->justReturn(
+			[ 'default_folder' => 0, 'show_all_media' => true, 'show_uncategorized' => true ]
+		);
+		Functions\when( 'wp_doing_ajax' )->justReturn( true );
+
+		Filters\expectApplied( 'vmfo_upload_folder' )
+			->once()
+			->with( 0, 123, [] )
+			->andReturn( 0 );
+
+		Functions\expect( 'wp_set_object_terms' )->never();
+
+		try {
+			$this->assertSame( [], Admin::assign_default_folder( [], 123, 'create' ) );
+		} finally {
+			$_POST = [];
+		}
+	}
 }

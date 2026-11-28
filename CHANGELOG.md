@@ -5,6 +5,17 @@ All notable changes to Virtual Media Folders will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.1] - 2026-11-29
+
+Uploads made while viewing a folder. Thanks to [zodarazo](https://wordpress.org/support/users/zodarazo/) for the [report](https://wordpress.org/support/topic/no-visual-indication-when-image-files-are-uploading/).
+
+### Fixed
+
+- Uploading from a folder view (including Uncategorized) now shows the upload progress and the new file in the grid. Previously nothing appeared until the page was reloaded.
+- Files uploaded from a folder view are now added to that folder. Uploads from "All Media" still use the "Default folder for uploads" setting, and the `vmfo_upload_folder` filter can still override both.
+- Files queued while switching folders are saved to the folder they were added from.
+- When the `vmfo_upload_folder` filter (for example a Rules Engine rule) puts an upload in another folder, the file is removed from the folder being viewed. Child folders count as part of the view when `vmfo_include_child_folders` is enabled.
+
 ## [2.3.0] - 2026-11-26
 
 Multilingual compatibility for Polylang and WPML ([#161](https://github.com/soderlind/virtual-media-folders/issues/161)). Thanks to [@jonathan-dejong](https://github.com/jonathan-dejong) for the report, analysis and PRs.

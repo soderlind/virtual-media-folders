@@ -829,6 +829,79 @@ function setupMediaChangeListener(browser) {
 		const uploader = browser.uploader.uploader;
 		uploader.bind('FileUploaded', debounceRefresh);
 	}
+
+	if (window.wp?.Uploader?.queue) {
+		window.wp.Uploader.queue.on('add', (attachment) => handleFolderViewUpload(browser, attachment));
+	}
+}
+
+/**
+ * Upload into the folder being viewed and show the upload in its grid.
+ *
+ * Core only shows uploads (with progress) in queries it can match client-side,
+ * so it ignores uploads while a folder filter (vmfo_folder / vmfo_folder_exclude)
+ * is active. Runs for each file before plupload starts sending it.
+ *
+ * @param {Object} browser    The attachments browser view.
+ * @param {Object} attachment The placeholder attachment added to wp.Uploader.queue.
+ */
+function handleFolderViewUpload(browser, attachment) {
+	const collection = browser.collection;
+	const uploader = window.wp.media?.frame?.uploader?.uploader;
+	if (!collection || !uploader) {
+		return;
+	}
+
+	bindUploadFolderParam(uploader);
+
+	const folderId = collection.props.get('vmfo_folder');
+	const isUncategorized = 'all' === collection.props.get('vmfo_folder_exclude');
+
+	if (!folderId && !isUncategorized) {
+		// "All Media": let the default folder setting apply; core shows the upload.
+		return;
+	}
+
+	// Stored per file: the user may switch folders while earlier files are still queued.
+	attachment.vmfoUploadFolder = isUncategorized ? 0 : folderId;
+
+	// Add to the mirrored query so the upload also survives switching folders.
+	const query = collection.mirroring || collection;
+	query.add(attachment, { at: 0 });
+
+	// The vmfo_upload_folder filter (e.g. Rules Engine) may have chosen another folder.
+	attachment.once('change:uploading', () => {
+		if (false !== attachment.get('vmfoInUploadFolder')) {
+			return;
+		}
+		query.remove(attachment);
+		// Observers keep attachments that pass validation, so remove from the
+		// grid too, but only while it is still showing this query.
+		if (collection !== query && collection.mirroring === query) {
+			collection.remove(attachment);
+		}
+	});
+}
+
+/**
+ * Send each file's captured folder as the vmfo_upload_folder upload parameter.
+ *
+ * @param {Object} uploader The wp.Uploader instance of the media frame.
+ */
+function bindUploadFolderParam(uploader) {
+	if (uploader._vmfoUploadFolderBound) {
+		return;
+	}
+	uploader._vmfoUploadFolderBound = true;
+
+	uploader.uploader.bind('BeforeUpload', (up, file) => {
+		const folder = file.attachment?.vmfoUploadFolder;
+		if (undefined === folder) {
+			delete up.settings.multipart_params.vmfo_upload_folder;
+		} else {
+			up.settings.multipart_params.vmfo_upload_folder = folder;
+		}
+	});
 }
 
 // Debounce the refresh to avoid multiple rapid calls during batch operations
