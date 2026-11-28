@@ -221,31 +221,62 @@ class AdminTest extends TestCase {
 	}
 
 	/**
-	 * Test folder-view upload responses include the assigned folder IDs.
+	 * Data provider for folder-view upload membership.
+	 *
+	 * @return array<string, array{string, array, bool, bool}>
 	 */
-	public function test_add_upload_folders_to_js_for_folder_view_uploads(): void {
+	public static function upload_folder_membership_provider(): array {
+		return [
+			'assigned to viewed folder'          => [ '42', [ '42' ], false, true ],
+			'redirected to another folder'       => [ '42', [ '7' ], false, false ],
+			'redirected to child, children off'  => [ '42', [ '43' ], false, false ],
+			'redirected to child, children on'   => [ '42', [ '43' ], true, true ],
+			'uncategorized stays uncategorized'  => [ '0', [], false, true ],
+			'uncategorized redirected to folder' => [ '0', [ '7' ], false, false ],
+		];
+	}
+
+	/**
+	 * Test folder-view upload responses say whether the file belongs in the viewed folder.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'upload_folder_membership_provider' )]
+	public function test_add_upload_folders_to_js_for_folder_view_uploads(
+		string $viewed,
+		array $assigned,
+		bool $include_children,
+		bool $expected
+	): void {
 		$attachment = (object) [ 'ID' => 123 ];
 
-		$this->assertSame( [ 'id' => 123 ], Admin::add_upload_folders_to_js( [ 'id' => 123 ], $attachment ) );
-
-		$_POST = [ 'action' => 'upload-attachment', 'vmfo_upload_folder' => '42' ];
+		$_POST = [ 'action' => 'upload-attachment', 'vmfo_upload_folder' => $viewed ];
 		Functions\when( 'wp_doing_ajax' )->justReturn( true );
 		Functions\when( 'wp_unslash' )->returnArg();
 		Functions\when( 'absint' )->alias( static fn( $value ) => abs( (int) $value ) );
 		Functions\when( 'is_wp_error' )->justReturn( false );
+		Functions\when( 'term_is_ancestor_of' )->alias(
+			static fn( $ancestor, $child ) => 42 === (int) $ancestor && 43 === (int) $child
+		);
+		Filters\expectApplied( 'vmfo_include_child_folders' )->andReturn( $include_children );
 		Functions\expect( 'wp_get_object_terms' )
 			->once()
 			->with( 123, 'vmfo_folder', [ 'fields' => 'ids' ] )
-			->andReturn( [ '7' ] );
+			->andReturn( $assigned );
 
 		try {
 			$this->assertSame(
-				[ 'id' => 123, 'vmfoFolders' => [ 7 ] ],
+				[ 'id' => 123, 'vmfoInUploadFolder' => $expected ],
 				Admin::add_upload_folders_to_js( [ 'id' => 123 ], $attachment )
 			);
 		} finally {
 			$_POST = [];
 		}
+	}
+
+	/**
+	 * Test other upload responses are left unchanged.
+	 */
+	public function test_add_upload_folders_to_js_ignores_other_uploads(): void {
+		$this->assertSame( [ 'id' => 123 ], Admin::add_upload_folders_to_js( [ 'id' => 123 ], (object) [ 'ID' => 123 ] ) );
 	}
 
 	/**

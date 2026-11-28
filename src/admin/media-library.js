@@ -852,16 +852,18 @@ function handleFolderViewUpload(browser, attachment) {
 		return;
 	}
 
+	bindUploadFolderParam(uploader);
+
 	const folderId = collection.props.get('vmfo_folder');
 	const isUncategorized = 'all' === collection.props.get('vmfo_folder_exclude');
 
 	if (!folderId && !isUncategorized) {
 		// "All Media": let the default folder setting apply; core shows the upload.
-		delete uploader.uploader.settings.multipart_params.vmfo_upload_folder;
 		return;
 	}
 
-	uploader.param('vmfo_upload_folder', isUncategorized ? 0 : folderId);
+	// Stored per file: the user may switch folders while earlier files are still queued.
+	attachment.vmfoUploadFolder = isUncategorized ? 0 : folderId;
 
 	// Add to the mirrored query so the upload also survives switching folders.
 	const query = collection.mirroring || collection;
@@ -869,16 +871,35 @@ function handleFolderViewUpload(browser, attachment) {
 
 	// The vmfo_upload_folder filter (e.g. Rules Engine) may have chosen another folder.
 	attachment.once('change:uploading', () => {
-		const folders = attachment.get('vmfoFolders');
-		if (!Array.isArray(folders)) {
+		if (false !== attachment.get('vmfoInUploadFolder')) {
 			return;
 		}
-		const belongsHere = isUncategorized
-			? folders.length === 0
-			: folders.includes(Number(folderId));
-		if (!belongsHere) {
-			query.remove(attachment);
+		query.remove(attachment);
+		// Observers keep attachments that pass validation, so remove from the
+		// grid too, but only while it is still showing this query.
+		if (collection !== query && collection.mirroring === query) {
 			collection.remove(attachment);
+		}
+	});
+}
+
+/**
+ * Send each file's captured folder as the vmfo_upload_folder upload parameter.
+ *
+ * @param {Object} uploader The wp.Uploader instance of the media frame.
+ */
+function bindUploadFolderParam(uploader) {
+	if (uploader._vmfoUploadFolderBound) {
+		return;
+	}
+	uploader._vmfoUploadFolderBound = true;
+
+	uploader.uploader.bind('BeforeUpload', (up, file) => {
+		const folder = file.attachment?.vmfoUploadFolder;
+		if (undefined === folder) {
+			delete up.settings.multipart_params.vmfo_upload_folder;
+		} else {
+			up.settings.multipart_params.vmfo_upload_folder = folder;
 		}
 	});
 }

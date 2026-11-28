@@ -273,10 +273,11 @@ class Admin {
 	}
 
 	/**
-	 * Add the assigned folder IDs to the upload response for folder-view uploads.
+	 * Tell the Media Library whether a folder-view upload belongs in that folder.
 	 *
-	 * Lets the Media Library remove the new file from the folder being viewed
-	 * when the 'vmfo_upload_folder' filter assigned it to another folder.
+	 * The 'vmfo_upload_folder' filter may assign the file to another folder.
+	 * Membership follows the folder query, including child folders when
+	 * 'vmfo_include_child_folders' is enabled.
 	 *
 	 * @since 2.3.1
 	 *
@@ -285,15 +286,49 @@ class Admin {
 	 * @return array
 	 */
 	public static function add_upload_folders_to_js( array $response, $attachment ): array {
-		if ( null === self::get_requested_upload_folder() ) {
+		$upload_folder = self::get_requested_upload_folder();
+		if ( null === $upload_folder ) {
 			return $response;
 		}
 
 		$folder_ids = wp_get_object_terms( $attachment->ID, Taxonomy::TAXONOMY, [ 'fields' => 'ids' ] );
+		$folder_ids = is_wp_error( $folder_ids ) ? [] : array_map( 'intval', $folder_ids );
 
-		$response[ 'vmfoFolders' ] = is_wp_error( $folder_ids ) ? [] : array_map( 'intval', $folder_ids );
+		$response[ 'vmfoInUploadFolder' ] = self::is_in_folder_view( $folder_ids, $upload_folder );
 
 		return $response;
+	}
+
+	/**
+	 * Whether an attachment with the given folders is listed in a folder view.
+	 *
+	 * @since 2.3.1
+	 *
+	 * @param int[] $folder_ids Folder term IDs assigned to the attachment.
+	 * @param int   $view_id    Folder term ID being viewed, or 0 for Uncategorized.
+	 * @return bool
+	 */
+	private static function is_in_folder_view( array $folder_ids, int $view_id ): bool {
+		if ( 0 === $view_id ) {
+			return [] === $folder_ids;
+		}
+
+		if ( in_array( $view_id, $folder_ids, true ) ) {
+			return true;
+		}
+
+		/** This filter is documented in src/Editor.php */
+		if ( ! apply_filters( 'vmfo_include_child_folders', false, $view_id ) ) {
+			return false;
+		}
+
+		foreach ( $folder_ids as $folder_id ) {
+			if ( term_is_ancestor_of( $view_id, $folder_id, Taxonomy::TAXONOMY ) ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**
