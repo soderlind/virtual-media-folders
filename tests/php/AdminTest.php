@@ -177,4 +177,99 @@ class AdminTest extends TestCase {
 
 		$this->assertSame( $metadata, $result );
 	}
+
+	/**
+	 * Data provider for uploads made while a folder is being viewed.
+	 *
+	 * @return array<string, array{0: string, 1: int}>
+	 */
+	public static function viewed_folder_provider(): array {
+		return [
+			'folder'        => [ '42', 42 ],
+			'uncategorized' => [ '0', 0 ],
+		];
+	}
+
+	/**
+	 * Test uploads from a folder view default to that folder instead of the setting.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'viewed_folder_provider' )]
+	public function test_assign_default_folder_uses_viewed_folder( string $posted, int $expected ): void {
+		$_POST = [ 'action' => 'upload-attachment', 'vmfo_upload_folder' => $posted ];
+
+		Functions\when( 'get_option' )->justReturn(
+			[ 'default_folder' => 5, 'show_all_media' => true, 'show_uncategorized' => true ]
+		);
+		Functions\when( 'wp_doing_ajax' )->justReturn( true );
+		Functions\when( 'wp_unslash' )->returnArg();
+		Functions\when( 'absint' )->alias( static fn( $value ) => abs( (int) $value ) );
+		Functions\when( 'get_term' )->justReturn( (object) [ 'term_id' => $expected ] );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+
+		Filters\expectApplied( 'vmfo_upload_folder' )
+			->once()
+			->with( $expected, 123, [] )
+			->andReturnFirstArg();
+
+		Functions\expect( 'wp_set_object_terms' )->times( $expected > 0 ? 1 : 0 );
+
+		try {
+			$this->assertSame( [], Admin::assign_default_folder( [], 123, 'create' ) );
+		} finally {
+			$_POST = [];
+		}
+	}
+
+	/**
+	 * Test folder-view upload responses include the assigned folder IDs.
+	 */
+	public function test_add_upload_folders_to_js_for_folder_view_uploads(): void {
+		$attachment = (object) [ 'ID' => 123 ];
+
+		$this->assertSame( [ 'id' => 123 ], Admin::add_upload_folders_to_js( [ 'id' => 123 ], $attachment ) );
+
+		$_POST = [ 'action' => 'upload-attachment', 'vmfo_upload_folder' => '42' ];
+		Functions\when( 'wp_doing_ajax' )->justReturn( true );
+		Functions\when( 'wp_unslash' )->returnArg();
+		Functions\when( 'absint' )->alias( static fn( $value ) => abs( (int) $value ) );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		Functions\expect( 'wp_get_object_terms' )
+			->once()
+			->with( 123, 'vmfo_folder', [ 'fields' => 'ids' ] )
+			->andReturn( [ '7' ] );
+
+		try {
+			$this->assertSame(
+				[ 'id' => 123, 'vmfoFolders' => [ 7 ] ],
+				Admin::add_upload_folders_to_js( [ 'id' => 123 ], $attachment )
+			);
+		} finally {
+			$_POST = [];
+		}
+	}
+
+	/**
+	 * Test the viewed folder is ignored outside the media upload AJAX action.
+	 */
+	public function test_assign_default_folder_ignores_viewed_folder_for_other_actions(): void {
+		$_POST = [ 'action' => 'something-else', 'vmfo_upload_folder' => '42' ];
+
+		Functions\when( 'get_option' )->justReturn(
+			[ 'default_folder' => 0, 'show_all_media' => true, 'show_uncategorized' => true ]
+		);
+		Functions\when( 'wp_doing_ajax' )->justReturn( true );
+
+		Filters\expectApplied( 'vmfo_upload_folder' )
+			->once()
+			->with( 0, 123, [] )
+			->andReturn( 0 );
+
+		Functions\expect( 'wp_set_object_terms' )->never();
+
+		try {
+			$this->assertSame( [], Admin::assign_default_folder( [], 123, 'create' ) );
+		} finally {
+			$_POST = [];
+		}
+	}
 }

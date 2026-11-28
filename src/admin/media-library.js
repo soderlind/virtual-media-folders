@@ -829,6 +829,58 @@ function setupMediaChangeListener(browser) {
 		const uploader = browser.uploader.uploader;
 		uploader.bind('FileUploaded', debounceRefresh);
 	}
+
+	if (window.wp?.Uploader?.queue) {
+		window.wp.Uploader.queue.on('add', (attachment) => handleFolderViewUpload(browser, attachment));
+	}
+}
+
+/**
+ * Upload into the folder being viewed and show the upload in its grid.
+ *
+ * Core only shows uploads (with progress) in queries it can match client-side,
+ * so it ignores uploads while a folder filter (vmfo_folder / vmfo_folder_exclude)
+ * is active. Runs for each file before plupload starts sending it.
+ *
+ * @param {Object} browser    The attachments browser view.
+ * @param {Object} attachment The placeholder attachment added to wp.Uploader.queue.
+ */
+function handleFolderViewUpload(browser, attachment) {
+	const collection = browser.collection;
+	const uploader = window.wp.media?.frame?.uploader?.uploader;
+	if (!collection || !uploader) {
+		return;
+	}
+
+	const folderId = collection.props.get('vmfo_folder');
+	const isUncategorized = 'all' === collection.props.get('vmfo_folder_exclude');
+
+	if (!folderId && !isUncategorized) {
+		// "All Media": let the default folder setting apply; core shows the upload.
+		delete uploader.uploader.settings.multipart_params.vmfo_upload_folder;
+		return;
+	}
+
+	uploader.param('vmfo_upload_folder', isUncategorized ? 0 : folderId);
+
+	// Add to the mirrored query so the upload also survives switching folders.
+	const query = collection.mirroring || collection;
+	query.add(attachment, { at: 0 });
+
+	// The vmfo_upload_folder filter (e.g. Rules Engine) may have chosen another folder.
+	attachment.once('change:uploading', () => {
+		const folders = attachment.get('vmfoFolders');
+		if (!Array.isArray(folders)) {
+			return;
+		}
+		const belongsHere = isUncategorized
+			? folders.length === 0
+			: folders.includes(Number(folderId));
+		if (!belongsHere) {
+			query.remove(attachment);
+			collection.remove(attachment);
+		}
+	});
 }
 
 // Debounce the refresh to avoid multiple rapid calls during batch operations

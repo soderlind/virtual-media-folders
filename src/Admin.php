@@ -38,6 +38,7 @@ class Admin {
 		add_action( 'wp_ajax_vmfo_move_to_folder', [ static::class, 'ajax_move_to_folder' ] );
 		add_action( 'wp_ajax_vmfo_bulk_move_to_folder', [ static::class, 'ajax_bulk_move_to_folder' ] );
 		add_filter( 'wp_generate_attachment_metadata', [ static::class, 'assign_default_folder' ], 10, 3 );
+		add_filter( 'wp_prepare_attachment_for_js', [ static::class, 'add_upload_folders_to_js' ], 10, 2 );
 		add_action( 'admin_head-upload.php', [ static::class, 'add_help_tab' ] );
 		add_action( 'admin_enqueue_scripts', [ static::class, 'add_critical_css' ] );
 		add_action( 'admin_footer-upload.php', [ static::class, 'render_folder_button_script' ] );
@@ -196,7 +197,8 @@ class Admin {
 	 *
 	 * The folder is determined by:
 	 * 1. The 'vmfo_upload_folder' filter (add-ons / custom code can override)
-	 * 2. The "Default folder for uploads" setting as fallback
+	 * 2. The folder being viewed in the Media Library when the file was uploaded
+	 * 3. The "Default folder for uploads" setting as fallback
 	 *
 	 * Returning 0 or false from the filter skips folder assignment.
 	 *
@@ -213,7 +215,7 @@ class Admin {
 			return $metadata;
 		}
 
-		$default_folder = (int) Settings::get( 'default_folder', 0 );
+		$default_folder = self::get_requested_upload_folder() ?? (int) Settings::get( 'default_folder', 0 );
 
 		/**
 		 * Filter the folder term ID to assign to a newly uploaded attachment.
@@ -222,8 +224,9 @@ class Admin {
 		 * Returning an int assigns that folder term ID.
 		 *
 		 * @since 1.8.1
+		 * @since 2.3.1 Defaults to the folder being viewed when uploading from the Media Library.
 		 *
-		 * @param int   $folder_id     The folder term ID (from settings, or 0).
+		 * @param int   $folder_id     The folder term ID (viewed folder, default folder setting, or 0).
 		 * @param int   $attachment_id The attachment post ID.
 		 * @param array $metadata      Attachment metadata (dimensions, EXIF, etc.).
 		 */
@@ -242,6 +245,55 @@ class Admin {
 		wp_set_object_terms( $attachment_id, [ $folder_id ], Taxonomy::TAXONOMY );
 
 		return $metadata;
+	}
+
+	/**
+	 * Get the folder the Media Library was showing when a file was uploaded.
+	 *
+	 * The Media Library sends 'vmfo_upload_folder' with uploads made while a
+	 * folder is selected: a folder term ID, or 0 for "Uncategorized".
+	 *
+	 * @since 2.3.1
+	 *
+	 * @return int|null Folder term ID, 0 for no folder, or null when not provided.
+	 */
+	private static function get_requested_upload_folder(): ?int {
+		// Nonce and upload_files capability are verified by wp_ajax_upload_attachment().
+		// phpcs:disable WordPress.Security.NonceVerification.Missing
+		if ( ! isset( $_POST[ 'action' ], $_POST[ 'vmfo_upload_folder' ] ) || ! wp_doing_ajax() ) {
+			return null;
+		}
+
+		if ( 'upload-attachment' !== $_POST[ 'action' ] ) {
+			return null;
+		}
+
+		return absint( wp_unslash( $_POST[ 'vmfo_upload_folder' ] ) );
+		// phpcs:enable WordPress.Security.NonceVerification.Missing
+	}
+
+	/**
+	 * Add the assigned folder IDs to the upload response for folder-view uploads.
+	 *
+	 * Lets the Media Library remove the new file from the folder being viewed
+	 * when the 'vmfo_upload_folder' filter assigned it to another folder.
+	 *
+	 * @since 2.3.1
+	 *
+	 * @param array    $response   Attachment data prepared for JavaScript.
+	 * @param \WP_Post $attachment Attachment object.
+	 * @return array
+	 */
+	public static function add_upload_folders_to_js( array $response, $attachment ): array {
+		if ( null === self::get_requested_upload_folder() ) {
+			return $response;
+		}
+
+		$folder_ids = wp_get_object_terms( $attachment->ID, Taxonomy::TAXONOMY, [ 'fields' => 'ids' ] );
+
+		$response[ 'vmfoFolders' ] = is_wp_error( $folder_ids ) ? [] : array_map( 'intval', $folder_ids );
+
+		return $response;
 	}
 
 	/**
