@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.2] - 2026-11-29
+
 ### Fixed
 
 Follow-up to 2.3.1. Thanks to [zodarazo](https://wordpress.org/support/users/zodarazo/) for the [follow-up report](https://wordpress.org/support/topic/no-visual-indication-when-image-files-are-uploading/#post-19084713).
