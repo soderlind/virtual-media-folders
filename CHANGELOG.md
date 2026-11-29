@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Uploading from the block editor's media modal while a folder is selected now puts the file in that folder and shows the uploading tile, the same as in the Media Library.
+- Moving several items (keyboard move mode or drag and drop) now sends one request per item in order, shows one notice, refreshes folder counts once, and only switches folders when asked to or when the current folder becomes empty.
+- Browser Back/Forward now switches between previously viewed folders, and selecting the folder that is already open no longer adds a history entry.
+- Folder list responses that arrive out of order no longer overwrite newer data, and the folder list is fetched once on load instead of twice.
+- A deleted or unknown folder in `?vmfo_folder=` now falls back to the default view instead of showing an empty folder.
+- The grid-mode redirect guard is no longer cleared by its own redirect target, so it can no longer loop.
+- The media-type listener added by the folder tree is now removed when the tree unmounts.
+
+### Removed
+
+- Unused `hideFolderView()` helper in the Media Library script.
+
 ## [2.3.2] - 2026-11-29
 
 ### Fixed

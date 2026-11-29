@@ -7,9 +7,10 @@
 
 import { createRoot } from '@wordpress/element';
 import { SlotFillProvider, Popover } from '@wordpress/components';
-import { __ } from '@wordpress/i18n';
+import { __, sprintf } from '@wordpress/i18n';
 import FolderTree from './components/FolderTree';
-import { isFolderView } from './folder-view';
+import { getViewedFolder, isFolderView, removeFromGrid } from './folder-view';
+import { setupFolderUploads } from '../shared/upload-folder';
 
 // Track folder view state — initialize from server-side preference.
 let folderViewActive = false;
@@ -52,27 +53,24 @@ function ensureGridModeForFolderView() {
 	const urlParams = new URLSearchParams(window.location.search);
 	const redirectKey = 'vmfo_folder_mode_redirected';
 
-	// Clear the one-time redirect guard on any non-folder page so future
-	// navigations to mode=folder can still trigger a redirect.
-	if (urlParams.get('mode') !== 'folder') {
+	// Detect list-table view (no AttachmentsBrowser DOM).
+	const isListTableView = !!document.querySelector('.wp-list-table') && !document.querySelector('.attachments-browser');
+
+	// Clear the one-time redirect guard only once a non-list page has rendered.
+	// The redirect target (mode=grid) must not clear it, or a page that keeps
+	// rendering the list table would redirect forever.
+	if (!isListTableView) {
 		try {
-			if (window.sessionStorage) {
-				sessionStorage.removeItem(redirectKey);
-			}
+			window.sessionStorage?.removeItem(redirectKey);
 		} catch (e) {
 			// Ignore storage errors.
 		}
+		return;
 	}
 
 	const wantsFolderMode = urlParams.get('mode') === 'folder' || urlParams.has('vmfo_folder');
 	const serverPrefVisible = window.vmfData?.folderViewEnabled;
 	if (!wantsFolderMode && !serverPrefVisible) {
-		return;
-	}
-
-	// Detect list-table view (no AttachmentsBrowser DOM).
-	const isListTableView = !!document.querySelector('.wp-list-table') && !document.querySelector('.attachments-browser');
-	if (!isListTableView) {
 		return;
 	}
 
@@ -98,53 +96,6 @@ if (document.readyState === 'loading') {
 	document.addEventListener('DOMContentLoaded', ensureGridModeForFolderView);
 } else {
 	ensureGridModeForFolderView();
-}
-
-/**
- * Global function to hide folder view - can be called from anywhere
- */
-function hideFolderView() {
-	folderViewActive = false;
-	saveSidebarPreference( false );
-	
-	const $container = jQuery('#vmf-folder-tree');
-	const $toggle = jQuery('.vmf-folder-toggle-button');
-	
-	$container.removeClass('is-visible');
-	$toggle.removeClass('is-active');
-	document.body.classList.remove('vmf-folder-view-active');
-	jQuery('.attachments-browser').removeClass('vmf-sidebar-visible');
-
-	// Cleanup sticky listeners/observers if they were installed
-	const sidebar = document.querySelector('.vmf-folder-tree-sidebar');
-	if (sidebar && typeof sidebar._cleanupSticky === 'function') {
-		sidebar._cleanupSticky();
-	}
-
-	// Cleanup drag observer + handlers to avoid duplicate work
-	if (currentBrowser) {
-		const attachmentsEl = currentBrowser.$el.find('.attachments')[0];
-		if (attachmentsEl && attachmentsEl._vmfoDragObserver) {
-			attachmentsEl._vmfoDragObserver.disconnect();
-			delete attachmentsEl._vmfoDragObserver;
-		}
-		currentBrowser.$el.find('.attachments').off('dragstart.vmfo dragend.vmfo');
-	}
-
-	// Update URL to grid mode if we were using mode=folder
-	// This prevents re-activation when the browser re-renders
-	try {
-		const url = new URL(window.location.href);
-		if (url.searchParams.get('mode') === 'folder') {
-			url.searchParams.set('mode', 'grid');
-			window.history.replaceState({}, '', url);
-		}
-	} catch (e) {
-		// Ignore URL errors.
-	}
-
-	// Restore 'current' class to grid icon (we're in grid mode)
-	jQuery('.view-switch a.view-grid').addClass('current');
 }
 
 // View-switch clicks (grid/list) are handled entirely server-side.
@@ -201,58 +152,113 @@ jQuery(document).ready(function() {
 });
 
 /**
- * Move media to a folder via AJAX.
+ * Post a single move request.
+ *
+ * @param {number}             mediaId  Attachment ID.
+ * @param {number|string|null} folderId Target folder, 'uncategorized' or null.
+ * @return {Promise<Object>} Parsed AJAX response.
  */
-async function moveMediaToFolder(mediaId, folderId) {
-	const { ajaxUrl, nonce } = window.vmfData || {};
-
-	if (!ajaxUrl || !nonce) {
-		console.error('Virtual Media Folders: Missing AJAX configuration');
-		return;
-	}
-
-	// Check if this is the last file in the current folder BEFORE the move
-	const totalAttachments = document.querySelectorAll('.attachments .attachment').length;
-	const willBeEmpty = isFolderView() && totalAttachments <= 1;
-
+async function postMove(mediaId, folderId) {
+	const { ajaxUrl, nonce } = window.vmfData;
 	const formData = new FormData();
 	formData.append('action', 'vmfo_move_to_folder');
 	formData.append('nonce', nonce);
 	formData.append('media_id', mediaId);
 	formData.append('folder_id', folderId ?? '');
 
-	try {
-		const response = await fetch(ajaxUrl, {
-			method: 'POST',
-			credentials: 'same-origin',
-			body: formData,
-		});
+	const response = await fetch(ajaxUrl, {
+		method: 'POST',
+		credentials: 'same-origin',
+		body: formData,
+	});
+	return response.json();
+}
 
-		const data = await response.json();
-
-		if (data.success) {
-			if (data.data?.message) {
-				showNotice(data.data.message, 'success');
-			}
-			// Refresh the folder counts (await to avoid race condition)
-			if (window.vmfRefreshFolders) {
-				await window.vmfRefreshFolders();
-			}
-			
-			// If current folder is now empty, jump to target folder
-			if (willBeEmpty && window.vmfSelectFolder) {
-				window.vmfSelectFolder(folderId);
-			} else {
-				// Refresh the media library view
-				refreshMediaLibrary();
-			}
-		} else {
-			showNotice(data.data?.message || __('Failed to move media.', 'virtual-media-folders'), 'error');
-		}
-	} catch (error) {
-		console.error('Error moving media:', error);
-		showNotice(__('Failed to move media.', 'virtual-media-folders'), 'error');
+/**
+ * Move one or more media items to a folder, then update the view once.
+ *
+ * Items are moved one at a time so the per-item `vmfo_folder_assigned`
+ * action still fires. Callers should await the returned promise instead of
+ * guessing when the move has finished.
+ *
+ * @param {number|number[]}    mediaIds         Attachment ID(s).
+ * @param {number|string|null} folderId         Target folder, 'uncategorized' or null.
+ * @param {Object}             [options]
+ * @param {boolean}            [options.jump]   Select the target folder afterwards.
+ * @return {Promise<boolean>} Whether at least one item was moved.
+ */
+async function moveMediaToFolder(mediaIds, folderId, { jump = false } = {}) {
+	if (!window.vmfData?.ajaxUrl || !window.vmfData?.nonce) {
+		console.error('Virtual Media Folders: Missing AJAX configuration');
+		return false;
 	}
+
+	const ids = [].concat(mediaIds).map(Number);
+	const totalAttachments = document.querySelectorAll('.attachments .attachment').length;
+	const movedIds = [];
+	let lastMessage = '';
+	let errorMessage = '';
+
+	for (const id of ids) {
+		try {
+			const data = await postMove(id, folderId);
+			if (data.success) {
+				movedIds.push(id);
+				lastMessage = data.data?.message || lastMessage;
+			} else {
+				errorMessage = data.data?.message || errorMessage;
+			}
+		} catch (error) {
+			console.error('Error moving media:', error);
+		}
+	}
+
+	if (movedIds.length === 0) {
+		showNotice(errorMessage || __('Failed to move media.', 'virtual-media-folders'), 'error');
+		return false;
+	}
+
+	if (movedIds.length < ids.length) {
+		showNotice(
+			sprintf(
+				/* translators: 1: number of moved items, 2: number of selected items */
+				__('Moved %1$d of %2$d items.', 'virtual-media-folders'),
+				movedIds.length,
+				ids.length
+			),
+			'error'
+		);
+	} else if (ids.length > 1) {
+		showNotice(
+			sprintf(
+				/* translators: %d: number of items */
+				__('%d items moved.', 'virtual-media-folders'),
+				movedIds.length
+			),
+			'success'
+		);
+	} else if (lastMessage) {
+		showNotice(lastMessage, 'success');
+	}
+
+	if (window.vmfRefreshFolders) {
+		await window.vmfRefreshFolders();
+	}
+
+	const targetFolderId = (null === folderId || '' === folderId || 'uncategorized' === folderId)
+		? 'uncategorized'
+		: parseInt(folderId, 10);
+	const viewedFolder = getViewedFolder();
+	const leavesView = null !== viewedFolder && viewedFolder !== targetFolderId;
+	const willBeEmpty = leavesView && totalAttachments <= movedIds.length;
+
+	if ((jump || willBeEmpty) && window.vmfSelectFolder) {
+		window.vmfSelectFolder(folderId);
+	} else if (leavesView) {
+		removeFromGrid(movedIds);
+	}
+
+	return true;
 }
 
 /**
@@ -731,7 +737,10 @@ function injectFolderTree(browser) {
 					}
 					// Always use mode=folder when in folder view (sidebar visible)
 					url.searchParams.set('mode', 'folder');
-					window.history.pushState({}, '', url);
+					// Re-selecting the shown folder (refresh, back/forward) adds no history entry.
+					if (url.href !== window.location.href) {
+						window.history.pushState({}, '', url);
+					}
 
 					// Get the current collection from the browser
 					const currentCollection = browser.collection;
@@ -825,8 +834,7 @@ function setupMediaChangeListener(browser) {
 
 	// Listen for attachments added (uploads) or removed (deletions) from the collection
 	if (browser.collection) {
-		browser.collection.on('add', debounceRefresh);
-		browser.collection.on('remove', debounceRefresh);
+		browser.listenTo(browser.collection, 'add remove', debounceRefresh);
 	}
 
 	// Also listen for uploader success events if available
@@ -835,104 +843,7 @@ function setupMediaChangeListener(browser) {
 		uploader.bind('FileUploaded', debounceRefresh);
 	}
 
-	if (window.wp?.Uploader?.queue) {
-		window.wp.Uploader.queue.on('add', (attachment) => {
-			handleFolderViewUpload(browser, attachment);
-			syncUploadedTile(browser, attachment);
-		});
-	}
-}
-
-/**
- * Update the grid tile's attributes once its upload finishes.
- *
- * Core sets aria-label and data-id only when the tile is created, so uploaded
- * tiles keep "uploading…" (before WP 7.2) and have no data-id, which drag and
- * drop needs to move them into a folder.
- *
- * @param {Object} browser    The attachments browser view.
- * @param {Object} attachment The placeholder attachment added to wp.Uploader.queue.
- */
-function syncUploadedTile(browser, attachment) {
-	attachment.once('change:uploading', () => {
-		const view = browser.attachments?._viewsByCid?.[attachment.cid];
-		if (!view || attachment.get('uploading') || !attachment.id) {
-			return;
-		}
-		view.$el.attr('data-id', attachment.id);
-		if (attachment.get('title')) {
-			view.$el.attr('aria-label', attachment.get('title'));
-		}
-	});
-}
-
-/**
- * Upload into the folder being viewed and show the upload in its grid.
- *
- * Core only shows uploads (with progress) in queries it can match client-side,
- * so it ignores uploads while a folder filter (vmfo_folder / vmfo_folder_exclude)
- * is active. Runs for each file before plupload starts sending it.
- *
- * @param {Object} browser    The attachments browser view.
- * @param {Object} attachment The placeholder attachment added to wp.Uploader.queue.
- */
-function handleFolderViewUpload(browser, attachment) {
-	const collection = browser.collection;
-	const uploader = window.wp.media?.frame?.uploader?.uploader;
-	if (!collection || !uploader) {
-		return;
-	}
-
-	bindUploadFolderParam(uploader);
-
-	const folderId = collection.props.get('vmfo_folder');
-	const isUncategorized = 'all' === collection.props.get('vmfo_folder_exclude');
-
-	if (!folderId && !isUncategorized) {
-		// "All Media": let the default folder setting apply; core shows the upload.
-		return;
-	}
-
-	// Stored per file: the user may switch folders while earlier files are still queued.
-	attachment.vmfoUploadFolder = isUncategorized ? 0 : folderId;
-
-	// Add to the mirrored query so the upload also survives switching folders.
-	const query = collection.mirroring || collection;
-	query.add(attachment, { at: 0 });
-
-	// The vmfo_upload_folder filter (e.g. Rules Engine) may have chosen another folder.
-	attachment.once('change:uploading', () => {
-		if (false !== attachment.get('vmfoInUploadFolder')) {
-			return;
-		}
-		query.remove(attachment);
-		// Observers keep attachments that pass validation, so remove from the
-		// grid too, but only while it is still showing this query.
-		if (collection !== query && collection.mirroring === query) {
-			collection.remove(attachment);
-		}
-	});
-}
-
-/**
- * Send each file's captured folder as the vmfo_upload_folder upload parameter.
- *
- * @param {Object} uploader The wp.Uploader instance of the media frame.
- */
-function bindUploadFolderParam(uploader) {
-	if (uploader._vmfoUploadFolderBound) {
-		return;
-	}
-	uploader._vmfoUploadFolderBound = true;
-
-	uploader.uploader.bind('BeforeUpload', (up, file) => {
-		const folder = file.attachment?.vmfoUploadFolder;
-		if (undefined === folder) {
-			delete up.settings.multipart_params.vmfo_upload_folder;
-		} else {
-			up.settings.multipart_params.vmfo_upload_folder = folder;
-		}
-	});
+	setupFolderUploads(browser);
 }
 
 // Debounce the refresh to avoid multiple rapid calls during batch operations

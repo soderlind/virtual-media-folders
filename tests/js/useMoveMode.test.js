@@ -103,7 +103,7 @@ describe('useMoveMode', () => {
 		expect(result.current.announcement).toBe('Move cancelled');
 	});
 
-	it('drop calls onMove callback for each item and deactivates', () => {
+	it('drop calls onMove once with all item ids and deactivates', () => {
 		const onMove = vi.fn();
 		const { result } = renderHook(() => useMoveMode(onMove));
 
@@ -118,9 +118,8 @@ describe('useMoveMode', () => {
 			result.current.drop(456, 'Documents');
 		});
 
-		expect(onMove).toHaveBeenCalledTimes(2);
-		expect(onMove).toHaveBeenCalledWith(1, 456);
-		expect(onMove).toHaveBeenCalledWith(2, 456);
+		expect(onMove).toHaveBeenCalledTimes(1);
+		expect(onMove).toHaveBeenCalledWith([1, 2], 456);
 		expect(result.current.isActive).toBe(false);
 		expect(result.current.grabbedMedia).toBeNull();
 		

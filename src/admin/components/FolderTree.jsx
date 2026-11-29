@@ -69,11 +69,9 @@ export default function FolderTree({ onFolderSelect }) {
 	const { announcement, announceReorder, announceFolderDeleted } = useAnnounce();
 
 	// Keyboard-accessible move mode for moving media to folders
-	const moveMode = useMoveMode((mediaId, folderId) => {
-		// Call the global move function
-		if (window.vmfMoveToFolder) {
-			window.vmfMoveToFolder(mediaId, folderId);
-		}
+	const moveMode = useMoveMode((mediaIds, folderId) => {
+		// Moves run in sequence, then counts and the grid are refreshed once.
+		window.vmfMoveToFolder?.(mediaIds, folderId, { jump: jumpToFolderAfterMove });
 	});
 
 	const {
@@ -169,20 +167,13 @@ export default function FolderTree({ onFolderSelect }) {
 		document.addEventListener('change', handleFilterChange);
 
 		// Also watch for WordPress Backbone events if available
-		if (typeof wp !== 'undefined' && wp.media && wp.media.frame) {
-			const frame = wp.media.frame;
-			if (frame.content && frame.content.get) {
-				const content = frame.content.get();
-				if (content && content.collection) {
-					content.collection.on('change:type', () => {
-						setMediaType(getCurrentMediaType());
-					});
-				}
-			}
-		}
+		const collection = window.wp?.media?.frame?.content?.get?.()?.collection;
+		const handleTypeChange = () => setMediaType(getCurrentMediaType());
+		collection?.on('change:type', handleTypeChange);
 
 		return () => {
 			document.removeEventListener('change', handleFilterChange);
+			collection?.off('change:type', handleTypeChange);
 		};
 	}, []);
 
@@ -221,10 +212,27 @@ export default function FolderTree({ onFolderSelect }) {
 			setSelectedId(folderId);
 			onFolderSelect?.(folderId);
 		};
+
+		// Back/forward: show the folder from the restored URL.
+		const handlePopState = () => {
+			const params = new URLSearchParams(window.location.search);
+			if (params.get('mode') !== 'folder') {
+				return;
+			}
+			const urlFolder = params.get('vmfo_folder');
+			let folderId = defaultFolder;
+			if (urlFolder) {
+				folderId = urlFolder === 'uncategorized' ? 'uncategorized' : parseInt(urlFolder, 10);
+			}
+			setSelectedId(folderId);
+			onFolderSelect?.(folderId);
+		};
+		window.addEventListener('popstate', handlePopState);
 		
 		return () => {
 			delete window.vmfRefreshFolders;
 			delete window.vmfSelectFolder;
+			window.removeEventListener('popstate', handlePopState);
 		};
 	}, [handleRefresh, onFolderSelect, setSelectedId]);
 
@@ -324,16 +332,7 @@ export default function FolderTree({ onFolderSelect }) {
 		}
 		
 		moveMode.drop(folderId, folderName);
-		handleRefresh();
-		
-		// Optionally jump to the target folder (if setting is enabled)
-		if (jumpToFolderAfterMove) {
-			setTimeout(() => {
-				setSelectedId(folderId);
-				onFolderSelect?.(folderId);
-			}, 200);
-		}
-	}, [moveMode, flatFolders, handleRefresh, setSelectedId, onFolderSelect]);
+	}, [moveMode, flatFolders]);
 
 	// Wrapper for folder items - combines DroppableFolder with SortableFolderItem
 	const renderWrapper = useCallback(({ folderId, children }) => (

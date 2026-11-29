@@ -94,7 +94,11 @@ export default function useFolderData({ trackUrl = false, onFolderSelect, mediaT
 	const [selectedId, setSelectedId] = useState(defaultFolder);
 	const [loading, setLoading] = useState(!hasInitialData);
 	const [uncategorizedCount, setUncategorizedCount] = useState(0);
+	// IDs from the server (not the cache), used to validate the selected folder.
+	const [serverFolderIds, setServerFolderIds] = useState(null);
 	const lastFetchedFolders = useRef(hasInitialData ? initialFolders : null);
+	// Increments per fetch so a slow, older response can't overwrite a newer one.
+	const fetchSequence = useRef(0);
 	
 	// Use ref for callback to avoid re-running effects when callback changes
 	const onFolderSelectRef = useRef(onFolderSelect);
@@ -104,6 +108,8 @@ export default function useFolderData({ trackUrl = false, onFolderSelect, mediaT
 	
 	// Track if initial selection has been applied to prevent duplicate calls
 	const initialSelectionApplied = useRef(false);
+	// Folder ID read from ?vmfo_folder= on load, checked once against the server's folders.
+	const urlFolderToValidate = useRef(null);
 	
 	// Track if component is mounted to prevent state updates after unmount
 	const isMounted = useRef(true);
@@ -149,7 +155,7 @@ export default function useFolderData({ trackUrl = false, onFolderSelect, mediaT
 	/**
 	 * Fetch uncategorized count in background.
 	 */
-	const fetchUncategorizedCount = useCallback(async (typeFilter, foldersWithCounts) => {
+	const fetchUncategorizedCount = useCallback(async (typeFilter, foldersWithCounts, isCurrent = () => true) => {
 		try {
 			const normalizedType = normalizeMediaType(typeFilter);
 			let mediaPath = '/wp/v2/media?per_page=1';
@@ -159,8 +165,7 @@ export default function useFolderData({ trackUrl = false, onFolderSelect, mediaT
 
 			const totalResponse = await apiFetch({ path: mediaPath, parse: false });
 			
-			// Check if still mounted before updating state
-			if (!isMounted.current) return;
+			if (!isMounted.current || !isCurrent()) return;
 			
 			const totalCount = parseInt(totalResponse.headers.get('X-WP-Total'), 10) || 0;
 
@@ -181,6 +186,8 @@ export default function useFolderData({ trackUrl = false, onFolderSelect, mediaT
 	 * this function refreshes in background and updates if changed.
 	 */
 	const fetchFolders = useCallback(async (typeFilter = mediaType, forceRefresh = false) => {
+		const sequence = ++fetchSequence.current;
+		const isCurrent = () => isMounted.current && sequence === fetchSequence.current;
 		try {
 			// Fetch fresh folder structure from custom endpoint
 			// This endpoint already includes vmfo_order and is sorted
@@ -188,8 +195,9 @@ export default function useFolderData({ trackUrl = false, onFolderSelect, mediaT
 				path: '/vmfo/v1/folders',
 			});
 
-			// Check if still mounted before updating state
-			if (!isMounted.current) return;
+			if (!isCurrent()) return;
+
+			setServerFolderIds(freshFolders.map((f) => f.id));
 
 			// Check if structure changed (deep equality on essential props)
 			const structureChanged = forceRefresh || !foldersEqual(lastFetchedFolders.current, freshFolders);
@@ -208,8 +216,7 @@ export default function useFolderData({ trackUrl = false, onFolderSelect, mediaT
 						path: `/vmfo/v1/folders/counts?media_type=${encodeURIComponent(typeFilter)}`,
 					});
 					
-					// Check if still mounted before updating state
-					if (!isMounted.current) return;
+					if (!isCurrent()) return;
 					
 					finalFolders = freshFolders.map((f) => ({
 						...f,
@@ -222,11 +229,11 @@ export default function useFolderData({ trackUrl = false, onFolderSelect, mediaT
 			}
 
 			// Fetch uncategorized count in background
-			fetchUncategorizedCount(typeFilter, finalFolders);
+			fetchUncategorizedCount(typeFilter, finalFolders, isCurrent);
 		} catch (error) {
 			console.error('Error fetching folders:', error);
 		} finally {
-			if (isMounted.current) {
+			if (isCurrent()) {
 				setLoading(false);
 			}
 		}
@@ -250,6 +257,9 @@ export default function useFolderData({ trackUrl = false, onFolderSelect, mediaT
 			if (urlFolder) {
 				initialFolder = urlFolder === 'uncategorized' ? 'uncategorized' : parseInt(urlFolder, 10);
 				setSelectedId(initialFolder);
+				if (initialFolder !== 'uncategorized') {
+					urlFolderToValidate.current = initialFolder;
+				}
 			} else if (urlMode === 'folder') {
 				// mode=folder without specific folder means use default folder setting
 				setSelectedId(defaultFolder);
@@ -262,14 +272,35 @@ export default function useFolderData({ trackUrl = false, onFolderSelect, mediaT
 			// If no URL params, selectedId keeps its initial value (defaultFolder)
 		}
 
-		fetchFolders();
-		
+		// The media type effect below does the initial fetch.
+
 		// Apply the initial folder filter if it's not "All Media" (null)
 		// This ensures the media library is filtered on page load
 		if (initialFolder !== null) {
 			onFolderSelectRef.current?.(initialFolder);
 		}
-	}, [fetchFolders, trackUrl, defaultFolder]);
+	}, [trackUrl, defaultFolder]);
+
+	// A stale or invalid ?vmfo_folder= would show an empty grid: fall back to the default.
+	useEffect(() => {
+		const urlFolder = urlFolderToValidate.current;
+		if (null === urlFolder || !serverFolderIds) {
+			return;
+		}
+		urlFolderToValidate.current = null;
+		if (serverFolderIds.includes(urlFolder)) {
+			return;
+		}
+		const url = new URL(window.location.href);
+		if (defaultFolder) {
+			url.searchParams.set('vmfo_folder', defaultFolder);
+		} else {
+			url.searchParams.delete('vmfo_folder');
+		}
+		window.history.replaceState({}, '', url);
+		setSelectedId(defaultFolder);
+		onFolderSelectRef.current?.(defaultFolder);
+	}, [serverFolderIds, defaultFolder]);
 
 	// Re-fetch when media type changes
 	useEffect(() => {
