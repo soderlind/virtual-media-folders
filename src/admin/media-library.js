@@ -9,7 +9,7 @@ import { createRoot } from '@wordpress/element';
 import { SlotFillProvider, Popover } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
 import FolderTree from './components/FolderTree';
-import { getViewedFolder, isFolderView, removeFromGrid } from './folder-view';
+import { getGridCollection, getViewedFolder, isFolderView, removeFromGrid } from './folder-view';
 import { setupFolderUploads } from '../shared/upload-folder';
 
 // Track folder view state — initialize from server-side preference.
@@ -158,13 +158,16 @@ jQuery(document).ready(function() {
  * @param {number|string|null} folderId Target folder, 'uncategorized' or null.
  * @return {Promise<Object>} Parsed AJAX response.
  */
-async function postMove(mediaId, folderId) {
+async function postMove(mediaId, folderId, viewFolder) {
 	const { ajaxUrl, nonce } = window.vmfData;
 	const formData = new FormData();
 	formData.append('action', 'vmfo_move_to_folder');
 	formData.append('nonce', nonce);
 	formData.append('media_id', mediaId);
 	formData.append('folder_id', folderId ?? '');
+	if (null !== viewFolder) {
+		formData.append('view_folder', viewFolder);
+	}
 
 	const response = await fetch(ajaxUrl, {
 		method: 'POST',
@@ -194,16 +197,22 @@ async function moveMediaToFolder(mediaIds, folderId, { jump = false } = {}) {
 	}
 
 	const ids = [].concat(mediaIds).map(Number);
-	const totalAttachments = document.querySelectorAll('.attachments .attachment').length;
+	// The view the move started in; the user may switch folders while it runs.
+	const sourceFolder = getViewedFolder();
 	const movedIds = [];
+	const leftViewIds = [];
 	let lastMessage = '';
 	let errorMessage = '';
 
 	for (const id of ids) {
 		try {
-			const data = await postMove(id, folderId);
+			const data = await postMove(id, folderId, sourceFolder);
 			if (data.success) {
 				movedIds.push(id);
+				// The server answers per item, so child-folder views are handled too.
+				if (false === data.data?.in_view) {
+					leftViewIds.push(id);
+				}
 				lastMessage = data.data?.message || lastMessage;
 			} else {
 				errorMessage = data.data?.message || errorMessage;
@@ -245,17 +254,22 @@ async function moveMediaToFolder(mediaIds, folderId, { jump = false } = {}) {
 		await window.vmfRefreshFolders();
 	}
 
-	const targetFolderId = (null === folderId || '' === folderId || 'uncategorized' === folderId)
-		? 'uncategorized'
-		: parseInt(folderId, 10);
-	const viewedFolder = getViewedFolder();
-	const leavesView = null !== viewedFolder && viewedFolder !== targetFolderId;
-	const willBeEmpty = leavesView && totalAttachments <= movedIds.length;
+	if (jump) {
+		window.vmfSelectFolder?.(folderId);
+		return true;
+	}
 
-	if ((jump || willBeEmpty) && window.vmfSelectFolder) {
-		window.vmfSelectFolder(folderId);
-	} else if (leavesView) {
-		removeFromGrid(movedIds);
+	if (null === sourceFolder || getViewedFolder() !== sourceFolder || 0 === leftViewIds.length) {
+		return true;
+	}
+
+	removeFromGrid(leftViewIds);
+
+	// Nothing left in the folder: follow the items to their new folder.
+	const collection = getGridCollection();
+	const query = collection?.mirroring || collection;
+	if (collection && 0 === collection.length && !query?.hasMore?.()) {
+		window.vmfSelectFolder?.(folderId);
 	}
 
 	return true;
@@ -564,7 +578,7 @@ function toggleFolderView(browser, show) {
 		try {
 			const url = new URL(window.location.href);
 			url.searchParams.set('mode', 'folder');
-			window.history.replaceState({}, '', url);
+			window.history.replaceState(window.history.state, '', url);
 		} catch (e) {
 			// Ignore URL errors.
 		}
@@ -594,7 +608,7 @@ function toggleFolderView(browser, show) {
 			const url = new URL(window.location.href);
 			if (url.searchParams.get('mode') === 'folder') {
 				url.searchParams.set('mode', 'grid');
-				window.history.replaceState({}, '', url);
+				window.history.replaceState(window.history.state, '', url);
 			}
 		} catch (e) {
 			// Ignore URL errors.
@@ -727,8 +741,10 @@ function injectFolderTree(browser) {
 	folderTreeRoot.render(
 		<SlotFillProvider>
 			<FolderTree
-				onFolderSelect={(folderId) => {
-					// Update URL state with mode=folder when folder view is active
+				onFolderSelect={(folderId, { fromHistory = false, replace = false } = {}) => {
+					// Update URL state with mode=folder when folder view is active.
+					// Back/Forward already restored the URL, so leave history alone;
+					// the initial selection replaces the entry the page loaded with.
 					const url = new URL(window.location);
 					if (folderId) {
 						url.searchParams.set('vmfo_folder', folderId);
@@ -737,9 +753,11 @@ function injectFolderTree(browser) {
 					}
 					// Always use mode=folder when in folder view (sidebar visible)
 					url.searchParams.set('mode', 'folder');
-					// Re-selecting the shown folder (refresh, back/forward) adds no history entry.
-					if (url.href !== window.location.href) {
-						window.history.pushState({}, '', url);
+					// Re-selecting the shown folder (e.g. refresh) adds no history entry.
+					if (replace) {
+						window.history.replaceState({ ...window.history.state, vmfoFolder: folderId }, '', url);
+					} else if (!fromHistory && url.href !== window.location.href) {
+						window.history.pushState({ vmfoFolder: folderId }, '', url);
 					}
 
 					// Get the current collection from the browser

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
-import useFolderData from '../../src/shared/hooks/useFolderData';
+import useFolderData, { getFolderFromHistory, getFolderFromUrl } from '../../src/shared/hooks/useFolderData';
 
 vi.mock('@wordpress/api-fetch', () => ({
 	default: vi.fn(),
@@ -86,9 +86,52 @@ describe('useFolderData', () => {
 		);
 
 		await waitFor(() => expect(result.current.selectedId).toBe('uncategorized'));
-		expect(onFolderSelect).toHaveBeenNthCalledWith(1, 999);
-		expect(onFolderSelect).toHaveBeenLastCalledWith('uncategorized');
+		expect(onFolderSelect).toHaveBeenNthCalledWith(1, 999, { replace: true });
+		expect(onFolderSelect).toHaveBeenLastCalledWith('uncategorized', { replace: true });
 		expect(new URLSearchParams(window.location.search).get('vmfo_folder')).toBe('uncategorized');
+	});
+
+	it('keeps a folder the user picked while ?vmfo_folder= was being checked', async () => {
+		window.history.replaceState({}, '', '/wp-admin/upload.php?mode=folder&vmfo_folder=999');
+		const folders = deferred();
+		apiFetch.mockImplementation(({ path, parse }) => {
+			if (parse === false) {
+				return Promise.resolve(totalResponse);
+			}
+			return path === '/vmfo/v1/folders' ? folders.promise : Promise.resolve({});
+		});
+		const onFolderSelect = vi.fn();
+
+		const { result } = renderHook(() =>
+			useFolderData({ trackUrl: true, onFolderSelect, defaultFolder: 'uncategorized' })
+		);
+		act(() => {
+			result.current.handleSelect(1);
+		});
+		await act(async () => {
+			folders.resolve([{ id: 1, name: 'Images', parent: 0 }]);
+		});
+
+		await waitFor(() => expect(result.current.loading).toBe(false));
+		expect(result.current.selectedId).toBe(1);
+		expect(onFolderSelect).not.toHaveBeenCalledWith('uncategorized');
+	});
+
+	it.each([
+		['?mode=folder&vmfo_folder=5', 5],
+		['?mode=folder&vmfo_folder=uncategorized', 'uncategorized'],
+		['?mode=folder', 'uncategorized'],
+		['', 'uncategorized'],
+		['?mode=grid', null],
+	])('reads the folder from %s', (search, expected) => {
+		expect(getFolderFromUrl(search, 'uncategorized')).toBe(expected);
+	});
+
+	it('prefers the folder recorded in history state over the URL', () => {
+		// WordPress rewrites the grid URL to bare upload.php, which alone means the default folder.
+		expect(getFolderFromHistory({ vmfoFolder: null }, '', 'uncategorized')).toBeNull();
+		expect(getFolderFromHistory({}, '?mode=folder&vmfo_folder=5', 'uncategorized')).toBe(5);
+		expect(getFolderFromHistory(null, '', 'uncategorized')).toBe('uncategorized');
 	});
 
 	it('keeps a ?vmfo_folder= that exists', async () => {

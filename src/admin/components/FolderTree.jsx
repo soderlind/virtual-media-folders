@@ -32,7 +32,7 @@ import {
 	arrayMove,
 } from '@dnd-kit/sortable';
 import apiFetch from '@wordpress/api-fetch';
-import useFolderData from '../../shared/hooks/useFolderData';
+import useFolderData, { getFolderFromHistory } from '../../shared/hooks/useFolderData';
 import useAnnounce from '../../shared/hooks/useAnnounce';
 import useMoveMode from '../../shared/hooks/useMoveMode';
 import { setCachedFolders } from '../../shared/utils/folderApi';
@@ -213,19 +213,11 @@ export default function FolderTree({ onFolderSelect }) {
 			onFolderSelect?.(folderId);
 		};
 
-		// Back/forward: show the folder from the restored URL.
-		const handlePopState = () => {
-			const params = new URLSearchParams(window.location.search);
-			if (params.get('mode') !== 'folder') {
-				return;
-			}
-			const urlFolder = params.get('vmfo_folder');
-			let folderId = defaultFolder;
-			if (urlFolder) {
-				folderId = urlFolder === 'uncategorized' ? 'uncategorized' : parseInt(urlFolder, 10);
-			}
+		// Back/forward: show the folder of the restored entry without adding history.
+		const handlePopState = (event) => {
+			const folderId = getFolderFromHistory(event.state, window.location.search, defaultFolder);
 			setSelectedId(folderId);
-			onFolderSelect?.(folderId);
+			onFolderSelect?.(folderId, { fromHistory: true });
 		};
 		window.addEventListener('popstate', handlePopState);
 		

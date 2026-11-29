@@ -83,6 +83,48 @@ function normalizeMediaType(mediaType) {
  * @param {string|number|null} options.defaultFolder Default folder when no URL param is set.
  * @return {Object} Folder data and state.
  */
+/**
+ * Folder selected by a Media Library URL.
+ *
+ * Used on page load and when Back/Forward restores an entry.
+ *
+ * @param {string}             search        location.search.
+ * @param {number|string|null} defaultFolder Folder used when the URL names none.
+ * @return {number|string|null} Folder ID, 'uncategorized', or null for "All Media".
+ */
+export function getFolderFromUrl(search, defaultFolder) {
+	const params = new URLSearchParams(search);
+	const urlFolder = params.get('vmfo_folder');
+	const urlMode = params.get('mode');
+
+	if (urlFolder) {
+		return urlFolder === 'uncategorized' ? 'uncategorized' : parseInt(urlFolder, 10);
+	}
+	// mode=grid or mode=list show all media, ignoring the default folder setting.
+	if (urlMode === 'grid' || urlMode === 'list') {
+		return null;
+	}
+	return defaultFolder;
+}
+
+/**
+ * Folder to show when Back/Forward restores a history entry.
+ *
+ * Entries created by the folder tree record the folder in their state. Other
+ * entries fall back to the URL, since WordPress may rewrite the grid URL.
+ *
+ * @param {Object|null}        state         history.state of the restored entry.
+ * @param {string}             search        location.search.
+ * @param {number|string|null} defaultFolder Folder used when the URL names none.
+ * @return {number|string|null} Folder ID, 'uncategorized', or null for "All Media".
+ */
+export function getFolderFromHistory(state, search, defaultFolder) {
+	if (state && Object.prototype.hasOwnProperty.call(state, 'vmfoFolder')) {
+		return state.vmfoFolder;
+	}
+	return getFolderFromUrl(search, defaultFolder);
+}
+
 export default function useFolderData({ trackUrl = false, onFolderSelect, mediaType = '', defaultFolder = null } = {}) {
 	// Initialize with cached/preloaded data for instant render
 	const initialFolders = getCachedFolders() || [];
@@ -92,6 +134,8 @@ export default function useFolderData({ trackUrl = false, onFolderSelect, mediaT
 	const [folders, setFolders] = useState(initialTree);
 	const [flatFolders, setFlatFolders] = useState(initialFolders);
 	const [selectedId, setSelectedId] = useState(defaultFolder);
+	const selectedIdRef = useRef(selectedId);
+	selectedIdRef.current = selectedId;
 	const [loading, setLoading] = useState(!hasInitialData);
 	const [uncategorizedCount, setUncategorizedCount] = useState(0);
 	// IDs from the server (not the cache), used to validate the selected folder.
@@ -250,26 +294,12 @@ export default function useFolderData({ trackUrl = false, onFolderSelect, mediaT
 		let initialFolder = defaultFolder;
 		
 		if (trackUrl) {
-			const params = new URLSearchParams(window.location.search);
-			const urlFolder = params.get('vmfo_folder');
-			const urlMode = params.get('mode');
-			
-			if (urlFolder) {
-				initialFolder = urlFolder === 'uncategorized' ? 'uncategorized' : parseInt(urlFolder, 10);
-				setSelectedId(initialFolder);
-				if (initialFolder !== 'uncategorized') {
-					urlFolderToValidate.current = initialFolder;
-				}
-			} else if (urlMode === 'folder') {
-				// mode=folder without specific folder means use default folder setting
-				setSelectedId(defaultFolder);
-				initialFolder = defaultFolder;
-			} else if (urlMode === 'grid' || urlMode === 'list') {
-				// mode=grid or mode=list means show all media, ignoring defaultFolder setting
-				initialFolder = null;
-				setSelectedId(null);
+			initialFolder = getFolderFromUrl(window.location.search, defaultFolder);
+			setSelectedId(initialFolder);
+			window.history.replaceState({ ...window.history.state, vmfoFolder: initialFolder }, '', window.location.href);
+			if (new URLSearchParams(window.location.search).get('vmfo_folder') && typeof initialFolder === 'number') {
+				urlFolderToValidate.current = initialFolder;
 			}
-			// If no URL params, selectedId keeps its initial value (defaultFolder)
 		}
 
 		// The media type effect below does the initial fetch.
@@ -277,7 +307,7 @@ export default function useFolderData({ trackUrl = false, onFolderSelect, mediaT
 		// Apply the initial folder filter if it's not "All Media" (null)
 		// This ensures the media library is filtered on page load
 		if (initialFolder !== null) {
-			onFolderSelectRef.current?.(initialFolder);
+			onFolderSelectRef.current?.(initialFolder, { replace: true });
 		}
 	}, [trackUrl, defaultFolder]);
 
@@ -288,7 +318,8 @@ export default function useFolderData({ trackUrl = false, onFolderSelect, mediaT
 			return;
 		}
 		urlFolderToValidate.current = null;
-		if (serverFolderIds.includes(urlFolder)) {
+		// Skip if valid, or if the user already picked another folder while loading.
+		if (serverFolderIds.includes(urlFolder) || selectedIdRef.current !== urlFolder) {
 			return;
 		}
 		const url = new URL(window.location.href);
@@ -297,9 +328,9 @@ export default function useFolderData({ trackUrl = false, onFolderSelect, mediaT
 		} else {
 			url.searchParams.delete('vmfo_folder');
 		}
-		window.history.replaceState({}, '', url);
+		window.history.replaceState({ ...window.history.state, vmfoFolder: defaultFolder }, '', url);
 		setSelectedId(defaultFolder);
-		onFolderSelectRef.current?.(defaultFolder);
+		onFolderSelectRef.current?.(defaultFolder, { replace: true });
 	}, [serverFolderIds, defaultFolder]);
 
 	// Re-fetch when media type changes
