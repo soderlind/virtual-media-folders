@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.3.2] - 2026-11-29
+
+### Fixed
+
+Follow-up to 2.3.1. Thanks to [zodarazo](https://wordpress.org/support/users/zodarazo/) for the [follow-up report](https://wordpress.org/support/topic/no-visual-indication-when-image-files-are-uploading/#post-19084713).
+
+- "Add Media File" now opens the uploader with one click in a folder view. Previously, if the uploader had been opened in "All Media", the first click in a folder closed it and a second click was needed.
+- Uploaded files no longer keep the "uploading…" label after the upload finishes. WordPress before 7.2 never updated it.
+- Newly uploaded files can be dragged into a folder right away, without reloading the page.
+- Moving files after clicking "Add Media File" in a folder now updates the folder view. Folder state is read from the media query instead of a CSS class.
+- A failed bulk move no longer removes files from the grid; the selection is kept so you can retry. If only some files move, only those are removed.
+
 ### Security
 
 - Updated 22 vulnerable development dependencies, including `shell-quote` and `proxy-addr` (critical), in one grouped Dependabot update ([#180](https://github.com/soderlind/virtual-media-folders/pull/180)). None of them are included in the plugin zip; the rebuilt `build/` assets work the same as before.

@@ -8,6 +8,7 @@
 import { useState, useEffect, useCallback, useMemo } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { fetchAllFolders, getCachedFolders } from '../../shared/utils/folderApi';
+import { getViewedFolder, removeFromGrid } from '../folder-view';
 
 /**
  * Sort folders by vmfo_order (if present) then by name.
@@ -217,18 +218,25 @@ export default function BulkFolderAction({ onComplete }) {
 			});
 			const data = await response.json();
 
-			if (data.success) {
-				// Show success notice from server response
-				showNotice(data.data.message, 'success');
-			} else {
-				// Show error from server
+			if (!data.success) {
+				// Keep the selection so the user can retry.
 				showNotice(data.data?.message || __('Failed to move items.', 'virtual-media-folders'), 'error');
+				return;
 			}
 
-			// Check if the current folder will be empty after the move
-			const isAllMediaView = !document.querySelector('.attachments-browser')?.classList.contains('vmf-folder-filtered');
+			showNotice(data.data.message, 'success');
+
+			const targetFolderId = selectedFolder === 'uncategorized'
+				? 'uncategorized'
+				: parseInt(selectedFolder, 10);
+			const failedIds = (data.data?.failed_ids || []).map(Number);
+			const movedIds = mediaIds.filter((id) => !failedIds.includes(id));
+
+			// Moved items leave the grid only when a different folder is shown.
+			const viewedFolder = getViewedFolder();
+			const leavesView = null !== viewedFolder && viewedFolder !== targetFolderId;
 			const totalAttachments = document.querySelectorAll('.attachments .attachment').length;
-			const willBeEmpty = !isAllMediaView && totalAttachments <= mediaIds.length;
+			const willBeEmpty = leavesView && totalAttachments <= movedIds.length;
 
 			// Refresh folders and media (await to avoid race condition)
 			if (window.vmfRefreshFolders) {
@@ -237,18 +245,9 @@ export default function BulkFolderAction({ onComplete }) {
 			
 			// Jump to target folder if current folder will be empty after the move
 			if (willBeEmpty && window.vmfSelectFolder) {
-				const targetFolderId = selectedFolder === 'uncategorized' 
-					? 'uncategorized' 
-					: parseInt(selectedFolder, 10);
 				window.vmfSelectFolder(targetFolderId);
-			} else if (!isAllMediaView) {
-				// Remove the moved items from the current view
-				mediaIds.forEach((id) => {
-					const attachment = document.querySelector(`.attachment[data-id="${id}"]`);
-					if (attachment) {
-						attachment.remove();
-					}
-				});
+			} else if (leavesView) {
+				removeFromGrid(movedIds);
 			}
 			
 			// Disable bulk select mode by triggering WordPress media library's bulk select toggle
