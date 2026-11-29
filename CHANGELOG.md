@@ -5,6 +5,17 @@ All notable changes to Virtual Media Folders will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Security
+
+- Updated 22 vulnerable development dependencies, including `shell-quote` and `proxy-addr` (critical), in one grouped Dependabot update ([#180](https://github.com/soderlind/virtual-media-folders/pull/180)). None of them are included in the plugin zip; the rebuilt `build/` assets work the same as before.
+
+### Changed
+
+- Dependabot security updates are grouped into one pull request per ecosystem ([#167](https://github.com/soderlind/virtual-media-folders/pull/167)).
+- New CI workflow runs the build, checks that the committed `build/` is current, and runs vitest, `lint:tokens` and PHPUnit on every pull request ([#186](https://github.com/soderlind/virtual-media-folders/pull/186), [#187](https://github.com/soderlind/virtual-media-folders/pull/187)).
+
 ## [2.3.1] - 2026-11-29
 
 Uploads made while viewing a folder. Thanks to [zodarazo](https://wordpress.org/support/users/zodarazo/) for the [report](https://wordpress.org/support/topic/no-visual-indication-when-image-files-are-uploading/).
