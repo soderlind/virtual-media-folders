@@ -158,6 +158,12 @@ jQuery(document).off('click.vmfo', '.page-title-action').on('click.vmfo', '.page
 	const $browser = jQuery('.attachments-browser');
 	if ($browser.hasClass('vmf-folder-filtered')) {
 		$browser.removeClass('vmf-folder-filtered');
+		// Core's click handler runs first and toggles the inline uploader. If it was
+		// left open in "All Media", our CSS hid it, so core just closed it: reopen.
+		const uploader = currentBrowser?.uploader;
+		if (uploader?.$el.hasClass('hidden')) {
+			uploader.show();
+		}
 		// Recalculate sidebar position after uploader becomes visible
 		const sidebar = document.querySelector('.vmf-folder-tree-sidebar');
 		if (sidebar && sidebar._recalculateOffset) {
@@ -831,8 +837,34 @@ function setupMediaChangeListener(browser) {
 	}
 
 	if (window.wp?.Uploader?.queue) {
-		window.wp.Uploader.queue.on('add', (attachment) => handleFolderViewUpload(browser, attachment));
+		window.wp.Uploader.queue.on('add', (attachment) => {
+			handleFolderViewUpload(browser, attachment);
+			syncUploadedTile(browser, attachment);
+		});
 	}
+}
+
+/**
+ * Update the grid tile's attributes once its upload finishes.
+ *
+ * Core sets aria-label and data-id only when the tile is created, so uploaded
+ * tiles keep "uploading…" (before WP 7.2) and have no data-id, which drag and
+ * drop needs to move them into a folder.
+ *
+ * @param {Object} browser    The attachments browser view.
+ * @param {Object} attachment The placeholder attachment added to wp.Uploader.queue.
+ */
+function syncUploadedTile(browser, attachment) {
+	attachment.once('change:uploading', () => {
+		const view = browser.attachments?._viewsByCid?.[attachment.cid];
+		if (!view || attachment.get('uploading') || !attachment.id) {
+			return;
+		}
+		view.$el.attr('data-id', attachment.id);
+		if (attachment.get('title')) {
+			view.$el.attr('aria-label', attachment.get('title'));
+		}
+	});
 }
 
 /**
