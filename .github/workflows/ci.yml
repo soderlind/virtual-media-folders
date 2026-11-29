@@ -20,7 +20,7 @@ jobs:
       - run: npm ci
       - run: npm run build
       - name: Committed build/ is up to date
-        run: git diff --exit-code --stat -- build/
+        run: git diff --exit-code -- build/
       - run: npx vitest run
       - run: npm run lint:tokens
 
