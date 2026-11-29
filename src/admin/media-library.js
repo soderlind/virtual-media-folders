@@ -9,6 +9,7 @@ import { createRoot } from '@wordpress/element';
 import { SlotFillProvider, Popover } from '@wordpress/components';
 import { __ } from '@wordpress/i18n';
 import FolderTree from './components/FolderTree';
+import { isFolderView } from './folder-view';
 
 // Track folder view state — initialize from server-side preference.
 let folderViewActive = false;
@@ -211,9 +212,8 @@ async function moveMediaToFolder(mediaId, folderId) {
 	}
 
 	// Check if this is the last file in the current folder BEFORE the move
-	const isAllMediaView = !document.querySelector('.attachments-browser')?.classList.contains('vmf-folder-filtered');
 	const totalAttachments = document.querySelectorAll('.attachments .attachment').length;
-	const willBeEmpty = !isAllMediaView && totalAttachments <= 1;
+	const willBeEmpty = isFolderView() && totalAttachments <= 1;
 
 	const formData = new FormData();
 	formData.append('action', 'vmfo_move_to_folder');
@@ -263,8 +263,7 @@ async function moveMediaToFolder(mediaId, folderId) {
 function refreshMediaLibrary() {
 	// Check if we're in "All Media" view - don't refresh the grid
 	// because items should stay in place (they're still visible in All Media)
-	const isAllMediaView = !document.querySelector('.attachments-browser')?.classList.contains('vmf-folder-filtered');
-	if (isAllMediaView) {
+	if (!isFolderView()) {
 		// In All Media view, just update folder counts (already done via vmfRefreshFolders)
 		// No need to refresh the media grid
 		return;

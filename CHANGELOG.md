@@ -14,6 +14,8 @@ Follow-up to 2.3.1. Thanks to [zodarazo](https://wordpress.org/support/users/zod
 - "Add Media File" now opens the uploader with one click in a folder view. Previously, if the uploader had been opened in "All Media", the first click in a folder closed it and a second click was needed.
 - Uploaded files no longer keep the "uploading…" label after the upload finishes. WordPress before 7.2 never updated it.
 - Newly uploaded files can be dragged into a folder right away, without reloading the page.
+- Moving files after clicking "Add Media File" in a folder now updates the folder view. Folder state is read from the media query instead of a CSS class.
+- A failed bulk move no longer removes files from the grid; the selection is kept so you can retry. If only some files move, only those are removed.
 
 ### Security
 
