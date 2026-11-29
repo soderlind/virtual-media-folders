@@ -9,6 +9,7 @@
 import { createRoot, createElement } from '@wordpress/element';
 import FolderSidebar from './components/FolderSidebar.jsx';
 import { registerFolderInserterCategories } from './inserter-media-categories';
+import { setupFolderUploads } from '../shared/upload-folder';
 import './styles/editor.css';
 
 /**
@@ -33,6 +34,9 @@ function initGutenbergIntegration() {
 		if (mediaStateId === 'gallery-edit') {
 			return this;
 		}
+
+		// Uploads made while a folder is selected go into that folder.
+		setupFolderUploads(this);
 
 		// Only add sidebar if not already present
 		if (!this.$el.find('.vmf-editor-folder-sidebar').length) {

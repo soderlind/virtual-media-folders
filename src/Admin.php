@@ -372,11 +372,11 @@ class Admin {
 		// Handle special cases: remove from all folders.
 		if ( $folder_id === 'uncategorized' || $folder_id === '' || $folder_id === 'root' ) {
 			wp_set_object_terms( $media_id, [], Taxonomy::TAXONOMY );
-			wp_send_json_success( [
+			wp_send_json_success( self::with_view_membership( [
 				'message'   => __( 'Media removed from all folders.', 'virtual-media-folders' ),
 				'media_id'  => $media_id,
 				'folder_id' => null,
-			] );
+			], $media_id ) );
 		}
 
 		// Verify the target folder exists.
@@ -404,7 +404,7 @@ class Admin {
 			wp_send_json_error( [ 'message' => $result->get_error_message() ], 500 );
 		}
 
-		wp_send_json_success( [
+		wp_send_json_success( self::with_view_membership( [
 			'message'   => sprintf(
 				/* translators: %s: folder name */
 				__( 'Media moved to "%s".', 'virtual-media-folders' ),
@@ -412,7 +412,37 @@ class Admin {
 			),
 			'media_id'  => $media_id,
 			'folder_id' => $folder_id,
-		] );
+		], $media_id ) );
+	}
+
+	/**
+	 * Add whether a moved attachment is still listed in the folder being viewed.
+	 *
+	 * The Media Library sends 'view_folder' (a folder term ID or 'uncategorized')
+	 * with moves made inside a folder view. Membership follows the folder query,
+	 * including child folders when 'vmfo_include_child_folders' is enabled.
+	 *
+	 * @since 2.3.3
+	 *
+	 * @param array $data     Response data.
+	 * @param int   $media_id Attachment ID.
+	 * @return array Response data, with 'in_view' when a view folder was sent.
+	 */
+	private static function with_view_membership( array $data, int $media_id ): array {
+		// Nonce is verified by the calling AJAX handler.
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$view_folder = isset( $_POST[ 'view_folder' ] ) ? sanitize_text_field( wp_unslash( $_POST[ 'view_folder' ] ) ) : '';
+		if ( '' === $view_folder ) {
+			return $data;
+		}
+
+		$view_id    = 'uncategorized' === $view_folder ? 0 : absint( $view_folder );
+		$folder_ids = wp_get_object_terms( $media_id, Taxonomy::TAXONOMY, [ 'fields' => 'ids' ] );
+		$folder_ids = is_wp_error( $folder_ids ) ? [] : array_map( 'intval', $folder_ids );
+
+		$data[ 'in_view' ] = self::is_in_folder_view( $folder_ids, $view_id );
+
+		return $data;
 	}
 
 	/**

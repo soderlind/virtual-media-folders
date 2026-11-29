@@ -59,22 +59,10 @@ export function DroppableFolder({
 			const data = JSON.parse(rawData);
 			
 			if (data.mediaId) {
-				// Get the move handler from the global scope
+				// vmfMoveToFolder refreshes counts and the grid once the move has finished.
 				if (window.vmfMoveToFolder) {
-					window.vmfMoveToFolder(data.mediaId, folderId);
-					
-					// After moving, select the target folder (if setting is enabled)
-					// Note: vmfMoveToFolder handles refreshing the view via refreshMediaLibrary()
-					// so we only need to handle the jumpToFolderAfterMove case here
 					const { jumpToFolderAfterMove = false } = window.vmfData || {};
-					if (jumpToFolderAfterMove && window.vmfSelectFolder) {
-						// Small delay to let the move complete
-						setTimeout(() => {
-							window.vmfSelectFolder(folderId);
-						}, 200);
-					}
-					// When not jumping to folder, refreshMediaLibrary() handles removing/keeping items
-					// based on whether we're in "All Media" view or a specific folder
+					window.vmfMoveToFolder(data.mediaId, folderId, { jump: jumpToFolderAfterMove });
 				}
 			}
 		} catch (error) {

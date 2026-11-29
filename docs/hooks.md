@@ -111,6 +111,8 @@ Control whether filtering by a folder also includes child-folder items.
 add_filter( 'vmfo_include_child_folders', '__return_true' );
 ```
 
+The Media Library also applies this filter after a move: items moved into a child folder stay in the grid while their parent folder is shown.
+
 ---
 
 #### `vmfo_folder_query_suppress_filters`

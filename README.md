@@ -65,6 +65,7 @@ Use the [**add-on manager**](https://github.com/soderlind/vmfa) to install and m
 3. Use **+** to create folders
 4. Drag media onto folders to organize / Bulk select media and use the "Move to Folder" action
 5. Click a folder to filter the view
+6. Use the browser's Back and Forward buttons to return to folders you viewed before
 
 ### Settings
 

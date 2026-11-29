@@ -3,7 +3,7 @@ Contributors: PerS
 Tags: media, ai, organization, media library, folders
 Requires at least: 6.8
 Tested up to: 7.2
-Stable tag: 2.3.2
+Stable tag: 2.3.3
 Requires PHP: 8.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -56,6 +56,7 @@ Virtual Media Folders uses a custom taxonomy to assign media to folders. This me
 3. Use **+** to create folders
 4. Drag media onto folders to organize / Bulk select media and use the "Move to Folder" action
 5. Click a folder to filter the view
+6. Use the browser's Back and Forward buttons to return to folders you viewed before
 
 **Settings**
 
@@ -130,6 +131,14 @@ If you are missing a feature and the [add-ons](https://github.com/soderlind/vmfa
 The [Migrate](https://github.com/soderlind/vmfa-migrate) add-on was created in response to a user request for migration from Enhanced Media Library, but it also supports FileBird, Real Media Library, HappyFiles, WP Media Folder, Media Library Assistant, and CatFolders.
 
 == Changelog ==
+
+= 2.3.3 =
+* Fixed: Browser Back/Forward switches between previously viewed folders and keeps the forward history.
+* Fixed: Moving several items sends one request per item, shows one notice, and only switches folders when asked or when the current folder becomes empty; items still in view (child folders) stay in the grid.
+* Fixed: Uploading from the block editor's media modal in a folder puts the file in that folder and shows the uploading tile.
+* Fixed: A deleted or unknown folder in ?vmfo_folder= falls back to the default view.
+* Fixed: Out-of-order folder list responses no longer overwrite newer data; the folder list loads once.
+* Fixed: Grid-mode redirect can no longer loop.
 
 = 2.3.2 =
 * Fixed: "Add Media File" opens the uploader with one click in a folder view (props zodarazo).

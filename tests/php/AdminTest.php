@@ -273,6 +273,59 @@ class AdminTest extends TestCase {
 	}
 
 	/**
+	 * Data provider for move responses in a folder view.
+	 *
+	 * @return array<string, array{array, bool, array}>
+	 */
+	public static function move_view_membership_provider(): array {
+		return [
+			'no view folder sent'          => [ [], false, [] ],
+			'moved out of viewed folder'   => [ [ 'view_folder' => '7' ], false, [ 'in_view' => false ] ],
+			'moved to child, children off' => [ [ 'view_folder' => '42' ], false, [ 'in_view' => false ] ],
+			'moved to child, children on'  => [ [ 'view_folder' => '42' ], true, [ 'in_view' => true ] ],
+		];
+	}
+
+	/**
+	 * Test moves report whether the item is still listed in the folder being viewed.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'move_view_membership_provider' )]
+	public function test_move_to_folder_reports_view_membership( array $view, bool $include_children, array $expected ): void {
+		$_POST = [ 'media_id' => '123', 'folder_id' => '43' ] + $view;
+
+		Functions\when( 'check_ajax_referer' )->justReturn( true );
+		Functions\when( 'current_user_can' )->justReturn( true );
+		Functions\when( 'wp_unslash' )->returnArg();
+		Functions\when( 'sanitize_text_field' )->returnArg();
+		Functions\when( 'absint' )->alias( static fn( $value ) => abs( (int) $value ) );
+		Functions\when( '__' )->returnArg();
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		Functions\when( 'get_post' )->justReturn( (object) [ 'post_type' => 'attachment' ] );
+		Functions\when( 'get_term' )->justReturn( (object) [ 'name' => 'Child' ] );
+		Functions\when( 'wp_set_object_terms' )->justReturn( [ 43 ] );
+		Functions\when( 'wp_get_object_terms' )->justReturn( [ 43 ] );
+		Functions\when( 'term_is_ancestor_of' )->alias(
+			static fn( $ancestor, $child ) => 42 === (int) $ancestor && 43 === (int) $child
+		);
+		Filters\expectApplied( 'vmfo_include_child_folders' )->andReturn( $include_children );
+		Functions\when( 'wp_send_json_success' )->alias(
+			static function ( $data ) {
+				throw new \RuntimeException( json_encode( $data ) );
+			}
+		);
+
+		try {
+			Admin::ajax_move_to_folder();
+			$this->fail( 'Expected a JSON response.' );
+		} catch ( \RuntimeException $response ) {
+			$data = json_decode( $response->getMessage(), true );
+			$this->assertSame( $expected, array_intersect_key( $data, [ 'in_view' => true ] ) );
+		} finally {
+			$_POST = [];
+		}
+	}
+
+	/**
 	 * Test other upload responses are left unchanged.
 	 */
 	public function test_add_upload_folders_to_js_ignores_other_uploads(): void {

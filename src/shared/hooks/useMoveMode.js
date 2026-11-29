@@ -11,7 +11,7 @@ import { __, sprintf } from '@wordpress/i18n';
 /**
  * Custom hook for keyboard-accessible media moving.
  *
- * @param {Function} onMove Callback when media is moved to a folder.
+ * @param {Function} onMove Called once with (mediaIds, folderId) when items are dropped.
  * @return {Object} Move mode state and handlers.
  */
 export function useMoveMode(onMove) {
@@ -75,10 +75,8 @@ export function useMoveMode(onMove) {
 		const items = grabbedMedia;
 		setGrabbedMedia(null);
 
-		// Call the move callback for each item
-		items.forEach(item => {
-			onMove?.(item.id, folderId);
-		});
+		// One callback for all items, so the caller can refresh the view once.
+		onMove?.(items.map(item => item.id), folderId);
 
 		// Announce the result
 		const message = items.length === 1

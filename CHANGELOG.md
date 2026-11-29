@@ -5,7 +5,21 @@ All notable changes to Virtual Media Folders will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.3.3] - 2026-11-29
+
+### Fixed
+
+- Uploading from the block editor's media modal while a folder is selected now puts the file in that folder and shows the uploading tile, the same as in the Media Library.
+- Moving several items (keyboard move mode or drag and drop) now sends one request per item in order, shows one notice, refreshes folder counts once, and only switches folders when asked to or when the current folder becomes empty. Items that still belong in the folder being viewed (child folders with `vmfo_include_child_folders`) stay in the grid, and switching folders while a move runs no longer jumps.
+- Browser Back/Forward now switches between previously viewed folders, including the entry the page was opened with, and keeps the forward history. Opening the Media Library and selecting the folder that is already open no longer add history entries.
+- Folder list responses that arrive out of order no longer overwrite newer data, and the folder list is fetched once on load instead of twice.
+- A deleted or unknown folder in `?vmfo_folder=` now falls back to the default view instead of showing an empty folder, unless another folder was already picked.
+- The grid-mode redirect guard is no longer cleared by its own redirect target, so it can no longer loop.
+- The media-type listener added by the folder tree is now removed when the tree unmounts.
+
+### Removed
+
+- Unused `hideFolderView()` helper in the Media Library script.
 
 ## [2.3.2] - 2026-11-29
 
