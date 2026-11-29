@@ -92,11 +92,11 @@ describe('FolderTree', () => {
 		});
 
 		await waitFor(() => {
-			expect(screen.getByText('All Media')).toBeInTheDocument();
+			expect(screen.getByText('Images')).toBeInTheDocument();
 		});
 
+		expect(screen.getByText('All Media')).toBeInTheDocument();
 		expect(screen.getByText('Uncategorized')).toBeInTheDocument();
-		expect(screen.getByText('Images')).toBeInTheDocument();
 		expect(screen.getByText('Documents')).toBeInTheDocument();
 	});
 
