@@ -221,6 +221,58 @@ class AdminTest extends TestCase {
 	}
 
 	/**
+	 * Test REST uploads retain the viewed folder, including Uncategorized.
+	 */
+	#[\PHPUnit\Framework\Attributes\DataProvider( 'viewed_folder_provider' )]
+	public function test_rest_upload_uses_viewed_folder( string $posted, int $expected ): void {
+		$request = new class extends \WP_REST_Request {
+			public function get_method(): string {
+				return 'POST';
+			}
+
+			public function get_route(): string {
+				return '/wp/v2/media';
+			}
+		};
+		$request->set_param( 'vmfo_upload_folder', $posted );
+
+		Functions\when( 'get_option' )->justReturn( [ 'default_folder' => 5 ] );
+		Functions\when( 'absint' )->alias( static fn( $value ) => abs( (int) $value ) );
+		Functions\when( 'get_term' )->justReturn( (object) [ 'term_id' => $expected ] );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		Filters\expectApplied( 'vmfo_upload_folder' )
+			->once()
+			->with( $expected, 123, [] )
+			->andReturnFirstArg();
+		Functions\expect( 'wp_set_object_terms' )->times( $expected > 0 ? 1 : 0 );
+
+		Admin::capture_rest_upload_folder( (object) [ 'ID' => 123 ], $request, true );
+		$this->assertSame( [], Admin::assign_default_folder( [], 123, 'create' ) );
+	}
+
+	/**
+	 * Test invalid REST upload-folder values are rejected before the upload.
+	 */
+	public function test_rest_upload_rejects_invalid_folder(): void {
+		$request = new class extends \WP_REST_Request {
+			public function get_method(): string {
+				return 'POST';
+			}
+
+			public function get_route(): string {
+				return '/wp/v2/media';
+			}
+		};
+		$request->set_param( 'vmfo_upload_folder', [ 'invalid' ] );
+		Functions\when( '__' )->returnArg();
+
+		$result = Admin::validate_rest_upload_folder( null, [], $request );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 400, $result->data['status'] );
+	}
+
+	/**
 	 * Data provider for folder-view upload membership.
 	 *
 	 * @return array<string, array{string, array, bool, bool}>
@@ -266,6 +318,29 @@ class AdminTest extends TestCase {
 			$this->assertSame(
 				[ 'id' => 123, 'vmfoInUploadFolder' => $expected ],
 				Admin::add_upload_folders_to_js( [ 'id' => 123 ], $attachment )
+			);
+		} finally {
+			$_POST = [];
+		}
+	}
+
+	/**
+	 * Test the client-side pipeline's attachment fetch reports folder membership.
+	 */
+	public function test_add_upload_folders_to_js_for_pipeline_fetch(): void {
+		$_POST = [ 'action' => 'get-attachment', 'vmfo_upload_folder' => '42' ];
+		Functions\when( 'wp_doing_ajax' )->justReturn( true );
+		Functions\when( 'wp_unslash' )->returnArg();
+		Functions\when( 'absint' )->alias( static fn( $value ) => abs( (int) $value ) );
+		Functions\when( 'is_wp_error' )->justReturn( false );
+		Functions\when( 'term_is_ancestor_of' )->justReturn( true );
+		Filters\expectApplied( 'vmfo_include_child_folders' )->andReturn( true );
+		Functions\expect( 'wp_get_object_terms' )->once()->andReturn( [ '43' ] );
+
+		try {
+			$this->assertSame(
+				[ 'id' => 123, 'vmfoInUploadFolder' => true ],
+				Admin::add_upload_folders_to_js( [ 'id' => 123 ], (object) [ 'ID' => 123 ] )
 			);
 		} finally {
 			$_POST = [];

@@ -855,13 +855,7 @@ function setupMediaChangeListener(browser) {
 		browser.listenTo(browser.collection, 'add remove', debounceRefresh);
 	}
 
-	// Also listen for uploader success events if available
-	if (browser.uploader && browser.uploader.uploader) {
-		const uploader = browser.uploader.uploader;
-		uploader.bind('FileUploaded', debounceRefresh);
-	}
-
-	setupFolderUploads(browser);
+	setupFolderUploads(browser, debounceRefresh);
 }
 
 // Debounce the refresh to avoid multiple rapid calls during batch operations

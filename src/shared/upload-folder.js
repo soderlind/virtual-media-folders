@@ -16,12 +16,9 @@
  */
 function handleFolderViewUpload(browser, attachment) {
 	const collection = browser.collection;
-	const uploader = browser.controller?.uploader?.uploader || window.wp.media?.frame?.uploader?.uploader;
-	if (!collection || !uploader) {
+	if (!collection) {
 		return;
 	}
-
-	bindUploadFolderParam(uploader);
 
 	const folderId = collection.props.get('vmfo_folder');
 	const isUncategorized = 'all' === collection.props.get('vmfo_folder_exclude');
@@ -37,19 +34,7 @@ function handleFolderViewUpload(browser, attachment) {
 	// Add to the mirrored query so the upload also survives switching folders.
 	const query = collection.mirroring || collection;
 	query.add(attachment, { at: 0 });
-
-	// The vmfo_upload_folder filter (e.g. Rules Engine) may have chosen another folder.
-	attachment.once('change:uploading', () => {
-		if (false !== attachment.get('vmfoInUploadFolder')) {
-			return;
-		}
-		query.remove(attachment);
-		// Observers keep attachments that pass validation, so remove from the
-		// grid too, but only while it is still showing this query.
-		if (collection !== query && collection.mirroring === query) {
-			collection.remove(attachment);
-		}
-	});
+	return query;
 }
 
 /**
@@ -58,12 +43,28 @@ function handleFolderViewUpload(browser, attachment) {
  * @param {Object} uploader A wp.Uploader instance.
  */
 function bindUploadFolderParam(uploader) {
-	if (uploader._vmfoUploadFolderBound) {
+	const plupload = uploader?.uploader;
+	if (!plupload || plupload._vmfoUploadFolderBound) {
 		return;
 	}
-	uploader._vmfoUploadFolderBound = true;
+	plupload._vmfoUploadFolderBound = true;
 
-	uploader.uploader.bind('BeforeUpload', (up, file) => {
+	// WordPress 7.2 snapshots multipart params before creating queue models.
+	plupload.bind('FilesAdded', (up) => {
+		const browser = window.wp.media?.frame?.content?.get();
+		const collection = browser?.el?.isConnected && browser.$el?.is(':visible') ? browser.collection : null;
+		const folder = collection?.props.get('vmfo_folder');
+		const isUncategorized = 'all' === collection?.props.get('vmfo_folder_exclude');
+		if (isUncategorized) {
+			up.settings.multipart_params.vmfo_upload_folder = 0;
+		} else if (folder) {
+			up.settings.multipart_params.vmfo_upload_folder = folder;
+		} else {
+			delete up.settings.multipart_params.vmfo_upload_folder;
+		}
+	}, null, 200);
+
+	plupload.bind('BeforeUpload', (up, file) => {
 		const folder = file.attachment?.vmfoUploadFolder;
 		if (undefined === folder) {
 			delete up.settings.multipart_params.vmfo_upload_folder;
@@ -74,26 +75,99 @@ function bindUploadFolderParam(uploader) {
 }
 
 /**
- * Update the grid tile's attributes once its upload finishes.
+ * Bind upload parameters to every wp.Uploader, including media modals created later.
  *
- * Core sets aria-label and data-id only when the tile is created, so uploaded
- * tiles keep "uploading…" (before WP 7.2) and have no data-id, which drag and
- * drop needs to move them into a folder.
- *
- * @param {Object} browser    The attachments browser view.
- * @param {Object} attachment The placeholder attachment added to wp.Uploader.queue.
+ * @return void
  */
-function syncUploadedTile(browser, attachment) {
-	attachment.once('change:uploading', () => {
-		const view = browser.attachments?._viewsByCid?.[attachment.cid];
-		if (!view || attachment.get('uploading') || !attachment.id) {
+function bindUploadFolderParamToNewUploaders() {
+	const prototype = window.wp?.Uploader?.prototype;
+	if (!prototype || prototype._vmfoUploadFolderInitBound || typeof prototype.init !== 'function') {
+		return;
+	}
+
+	prototype._vmfoUploadFolderInitBound = true;
+	const originalInit = prototype.init;
+	prototype.init = function () {
+		originalInit.apply(this, arguments);
+		bindUploadFolderParam(this);
+	};
+}
+
+/**
+ * Reconcile the tile and notify the caller once an upload finishes.
+ *
+ * WordPress 7.2 silently clears uploading before fetching the finished model.
+ * Include the original view in that fetch so redirected uploads can be removed.
+ *
+ * @param {Object}   browser    The attachments browser view.
+ * @param {Object}   attachment The placeholder attachment.
+ * @param {Object}   query      The folder query, if one is active.
+ * @param {Function} onComplete Called after the upload finishes.
+ */
+function watchUploadCompletion(browser, attachment, query, onComplete) {
+	const originalFetch = attachment.fetch;
+	let uploadFetch;
+	let completionScheduled = false;
+	let destroyed = false;
+	if (query) {
+		uploadFetch = function (options = {}) {
+			return originalFetch.call(this, {
+				...options,
+				data: { ...options.data, vmfo_upload_folder: attachment.vmfoUploadFolder },
+			});
+		};
+		attachment.fetch = uploadFetch;
+	}
+
+	const cleanup = () => {
+		attachment.off('change', complete);
+		attachment.off('sync', complete);
+		attachment.off('destroy', onDestroy);
+		if (attachment.fetch === uploadFetch) {
+			attachment.fetch = originalFetch;
+		}
+	};
+	const onDestroy = () => {
+		destroyed = true;
+		cleanup();
+	};
+	const complete = () => {
+		if (destroyed || completionScheduled || attachment.get('uploading') || !attachment.id) {
 			return;
 		}
-		view.$el.attr('data-id', attachment.id);
-		if (attachment.get('title')) {
-			view.$el.attr('aria-label', attachment.get('title'));
-		}
-	});
+		completionScheduled = true;
+
+		Promise.resolve().then(() => {
+			if (destroyed) {
+				return;
+			}
+			if (attachment.get('uploading') || !attachment.id) {
+				completionScheduled = false;
+				return;
+			}
+			cleanup();
+
+			if (query && false === attachment.get('vmfoInUploadFolder')) {
+				query.remove(attachment);
+				// Remove from the grid only if it still shows the original query.
+				if (browser.collection !== query && browser.collection.mirroring === query) {
+					browser.collection.remove(attachment);
+				}
+			}
+
+			const view = browser.attachments?._viewsByCid?.[attachment.cid];
+			if (view) {
+				view.$el.attr('data-id', attachment.id);
+				if (attachment.get('title')) {
+					view.$el.attr('aria-label', attachment.get('title'));
+				}
+			}
+			onComplete?.();
+		});
+	};
+	attachment.on('change', complete);
+	attachment.on('sync', complete);
+	attachment.once('destroy', onDestroy);
 }
 
 /**
@@ -103,20 +177,25 @@ function syncUploadedTile(browser, attachment) {
  * the view. Only a visible browser handles an upload, because the block
  * editor keeps hidden media modals (and their browsers) alive.
  *
- * @param {Object} browser The attachments browser view.
+ * @param {Object}   browser    The attachments browser view.
+ * @param {Function} onComplete Called after each upload finishes.
  */
-export function setupFolderUploads(browser) {
+export function setupFolderUploads(browser, onComplete) {
 	const queue = window.wp?.Uploader?.queue;
 	if (!queue || browser._vmfoUploadsBound) {
 		return;
 	}
 	browser._vmfoUploadsBound = true;
 
+	bindUploadFolderParamToNewUploaders();
+	bindUploadFolderParam(browser.controller?.uploader?.uploader);
+	bindUploadFolderParam(window.wp.media?.frame?.uploader?.uploader);
+
 	browser.listenTo(queue, 'add', (attachment) => {
 		if (!browser.el.isConnected || !browser.$el.is(':visible')) {
 			return;
 		}
-		handleFolderViewUpload(browser, attachment);
-		syncUploadedTile(browser, attachment);
+		const query = handleFolderViewUpload(browser, attachment);
+		watchUploadCompletion(browser, attachment, query, onComplete);
 	});
 }
