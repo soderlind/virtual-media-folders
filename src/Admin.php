@@ -29,6 +29,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Admin {
 
 	/**
+	 * Folder selections for REST uploads awaiting metadata generation.
+	 *
+	 * @var array<int, int>
+	 */
+	private static array $rest_upload_folders = [];
+
+	/**
 	 * Initialize admin hooks.
 	 *
 	 * @return void
@@ -39,6 +46,8 @@ class Admin {
 		add_action( 'wp_ajax_vmfo_bulk_move_to_folder', [ static::class, 'ajax_bulk_move_to_folder' ] );
 		add_filter( 'wp_generate_attachment_metadata', [ static::class, 'assign_default_folder' ], 10, 3 );
 		add_filter( 'wp_prepare_attachment_for_js', [ static::class, 'add_upload_folders_to_js' ], 10, 2 );
+		add_filter( 'rest_request_before_callbacks', [ static::class, 'validate_rest_upload_folder' ], 10, 3 );
+		add_action( 'rest_after_insert_attachment', [ static::class, 'capture_rest_upload_folder' ], 10, 3 );
 		add_action( 'admin_head-upload.php', [ static::class, 'add_help_tab' ] );
 		add_action( 'admin_enqueue_scripts', [ static::class, 'add_critical_css' ] );
 		add_action( 'admin_footer-upload.php', [ static::class, 'render_folder_button_script' ] );
@@ -215,7 +224,9 @@ class Admin {
 			return $metadata;
 		}
 
-		$default_folder = self::get_requested_upload_folder() ?? (int) Settings::get( 'default_folder', 0 );
+		$requested_folder = self::$rest_upload_folders[ $attachment_id ] ?? self::get_requested_upload_folder();
+		unset( self::$rest_upload_folders[ $attachment_id ] );
+		$default_folder = $requested_folder ?? (int) Settings::get( 'default_folder', 0 );
 
 		/**
 		 * Filter the folder term ID to assign to a newly uploaded attachment.
@@ -248,6 +259,55 @@ class Admin {
 	}
 
 	/**
+	 * Validate the folder sent with a REST media upload before accepting the file.
+	 *
+	 * @param mixed            $response Current response, or null.
+	 * @param array            $handler  Matched route handler.
+	 * @param \WP_REST_Request $request  REST request.
+	 * @return mixed
+	 */
+	public static function validate_rest_upload_folder( mixed $response, array $handler, \WP_REST_Request $request ): mixed {
+		if ( null !== $response || 'POST' !== $request->get_method() || '/wp/v2/media' !== $request->get_route() ) {
+			return $response;
+		}
+
+		$folder = $request->get_param( 'vmfo_upload_folder' );
+		if ( null === $folder ) {
+			return $response;
+		}
+
+		if ( ( ! is_int( $folder ) && ! is_string( $folder ) ) || ! ctype_digit( (string) $folder ) ) {
+			return new \WP_Error(
+				'rest_invalid_param',
+				__( 'Invalid upload folder.', 'virtual-media-folders' ),
+				[ 'status' => 400 ]
+			);
+		}
+
+		return $response;
+	}
+
+	/**
+	 * Capture the requested folder for the attachment whose metadata follows.
+	 *
+	 * @param \WP_Post        $attachment Created attachment.
+	 * @param \WP_REST_Request $request    REST request.
+	 * @param bool             $creating   Whether this is a new attachment.
+	 * @return void
+	 */
+	public static function capture_rest_upload_folder( object $attachment, \WP_REST_Request $request, bool $creating ): void {
+		$folder = $request->get_param( 'vmfo_upload_folder' );
+		if (
+			$creating &&
+			'POST' === $request->get_method() &&
+			'/wp/v2/media' === $request->get_route() &&
+			null !== $folder
+		) {
+			self::$rest_upload_folders[ $attachment->ID ] = absint( $folder );
+		}
+	}
+
+	/**
 	 * Get the folder the Media Library was showing when a file was uploaded.
 	 *
 	 * The Media Library sends 'vmfo_upload_folder' with uploads made while a
@@ -255,16 +315,18 @@ class Admin {
 	 *
 	 * @since 2.3.1
 	 *
+	 * @param bool $allow_fetch Also accept the read-only get-attachment request.
 	 * @return int|null Folder term ID, 0 for no folder, or null when not provided.
 	 */
-	private static function get_requested_upload_folder(): ?int {
-		// Nonce and upload_files capability are verified by wp_ajax_upload_attachment().
+	private static function get_requested_upload_folder( bool $allow_fetch = false ): ?int {
+		// Core verifies upload permissions; upload-attachment also verifies a nonce.
 		// phpcs:disable WordPress.Security.NonceVerification.Missing
 		if ( ! isset( $_POST[ 'action' ], $_POST[ 'vmfo_upload_folder' ] ) || ! wp_doing_ajax() ) {
 			return null;
 		}
 
-		if ( 'upload-attachment' !== $_POST[ 'action' ] ) {
+		$actions = $allow_fetch ? [ 'upload-attachment', 'get-attachment' ] : [ 'upload-attachment' ];
+		if ( ! in_array( $_POST[ 'action' ], $actions, true ) ) {
 			return null;
 		}
 
@@ -286,7 +348,7 @@ class Admin {
 	 * @return array
 	 */
 	public static function add_upload_folders_to_js( array $response, $attachment ): array {
-		$upload_folder = self::get_requested_upload_folder();
+		$upload_folder = self::get_requested_upload_folder( true );
 		if ( null === $upload_folder ) {
 			return $response;
 		}

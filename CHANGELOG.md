@@ -5,6 +5,14 @@ All notable changes to Virtual Media Folders will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.3.4] - 2026-12-02
+
+### Fixed
+
+- Folder uploads are assigned correctly with WordPress 7.2's client-side image processing.
+- Folder counts refresh after slow uploads complete.
+- Uploads redirected by add-ons no longer remain visible in the original folder.
+
 ## [2.3.3] - 2026-11-29
 
 ### Fixed

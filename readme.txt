@@ -3,7 +3,7 @@ Contributors: PerS
 Tags: media, ai, organization, media library, folders
 Requires at least: 6.8
 Tested up to: 7.2
-Stable tag: 2.3.3
+Stable tag: 2.3.4
 Requires PHP: 8.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -21,6 +21,7 @@ Virtual Media Folders brings virtual folder organization to your WordPress Media
 * **Sticky Sidebar** – Folder navigation stays visible while scrolling through media
 * **Gutenberg Integration** – Filter media by folder directly in the block editor
 * **Bulk Actions** – Move multiple media items at once
+* **Folder-aware Uploads** – Uploads made from a folder view appear in that folder immediately, with refreshed folder counts
 * **Keyboard Accessible** – Full keyboard navigation support
 * **Internationalized** – Ready for translation (Norwegian Bokmål included)
 
@@ -131,6 +132,11 @@ If you are missing a feature and the [add-ons](https://github.com/soderlind/vmfa
 The [Migrate](https://github.com/soderlind/vmfa-migrate) add-on was created in response to a user request for migration from Enhanced Media Library, but it also supports FileBird, Real Media Library, HappyFiles, WP Media Folder, Media Library Assistant, and CatFolders.
 
 == Changelog ==
+
+= 2.3.4 =
+* Fixed: Folder uploads are assigned correctly with WordPress 7.2's client-side image processing.
+* Fixed: Folder counts refresh after slow uploads complete.
+* Fixed: Uploads redirected by add-ons no longer remain visible in the original folder.
 
 = 2.3.3 =
 * Fixed: Browser Back/Forward switches between previously viewed folders and keeps the forward history.
