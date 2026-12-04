@@ -70,7 +70,7 @@ body:
     attributes:
       label: WordPress Version
       description: Which version of WordPress are you running?
-      placeholder: "6.8"
+      placeholder: "7.0"
     validations:
       required: true
 

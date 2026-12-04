@@ -1,7 +1,7 @@
 === Virtual Media Folders ===
 Contributors: PerS
 Tags: media, ai, organization, media library, folders
-Requires at least: 6.8
+Requires at least: 7.0
 Tested up to: 7.2
 Stable tag: 2.3.4
 Requires PHP: 8.3

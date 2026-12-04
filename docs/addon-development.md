@@ -84,7 +84,7 @@ Five official add-ons are available as reference implementations:
 
 - Virtual Media Folders 2.0.0 or later (for base classes; 1.6.0 minimum for raw hook integration)
 - PHP 8.3 or later
-- WordPress 6.8 or later
+- WordPress 7.0 or later
 
 ## Plugin Structure
 
@@ -345,7 +345,7 @@ The main plugin file defines constants, loads the autoloader, optionally loads A
  * Plugin Name: My VMFA Add-on
  * Description: Description of your add-on
  * Version: 1.0.0
- * Requires at least: 6.8
+ * Requires at least: 7.0
  * Requires PHP: 8.3
  * Requires Plugins: virtual-media-folders
  * Author: Your Name

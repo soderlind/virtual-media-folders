@@ -15,7 +15,7 @@
  * Plugin Name: Virtual Media Folders
  * Description: Virtual folder organization and smart management for the WordPress Media Library.
  * Version: 2.3.4
- * Requires at least: 6.8
+ * Requires at least: 7.0
  * Requires PHP: 8.3
  * Author: Per Soderlind
  * Author URI: https://soderlind.no/
@@ -43,11 +43,11 @@ if ( version_compare( PHP_VERSION, '8.3', '<' ) ) {
 
 /*
  * Check WordPress version compatibility.
- * Virtual Media Folders requires WP 6.8+ for modern block editor features.
+ * Virtual Media Folders requires WP 7.0+ for modern block editor features.
  */
-if ( version_compare( get_bloginfo( 'version' ), '6.8', '<' ) ) {
+if ( version_compare( get_bloginfo( 'version' ), '7.0', '<' ) ) {
 	add_action( 'admin_notices', static function () {
-		echo '<div class="notice notice-error"><p>' . esc_html__( 'Virtual Media Folders requires WordPress 6.8 or higher.', 'virtual-media-folders' ) . '</p></div>';
+		echo '<div class="notice notice-error"><p>' . esc_html__( 'Virtual Media Folders requires WordPress 7.0 or higher.', 'virtual-media-folders' ) . '</p></div>';
 	} );
 	return;
 }

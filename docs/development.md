@@ -7,7 +7,7 @@ This document covers development setup, project structure, and contribution guid
 - Node.js 18+
 - PHP 8.3+
 - Composer
-- WordPress 6.8+
+- WordPress 7.0+
 
 ## Setup
 
