@@ -14,7 +14,7 @@
  * @wordpress-plugin
  * Plugin Name: Virtual Media Folders
  * Description: Virtual folder organization and smart management for the WordPress Media Library.
- * Version: 2.3.4
+ * Version: 2.3.5
  * Requires at least: 7.0
  * Requires PHP: 8.3
  * Author: Per Soderlind
@@ -55,7 +55,7 @@ if ( version_compare( get_bloginfo( 'version' ), '7.0', '<' ) ) {
 /*
  * Define plugin constants.
  */
-define( 'VMFO_VERSION', '2.3.4' );
+define( 'VMFO_VERSION', '2.3.5' );
 define( 'VMFO_FILE', __FILE__ );
 define( 'VMFO_PATH', __DIR__ . '/' );
 define( 'VMFO_URL', plugin_dir_url( __FILE__ ) );
