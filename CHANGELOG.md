@@ -5,11 +5,21 @@ All notable changes to Virtual Media Folders will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [2.3.5] - 2026-12-04
 
 ### Added
 
 - Playwright acceptance tests in `tests/acceptance/` that cover VMF with every VMFA add-on active (16 criteria in `tests/acceptance/CRITERIA.md`).
+
+### Changed
+
+- Minimum WordPress version is now 7.0.
+- Updated dependencies, including major updates to `@wordpress/components` 45, `@wordpress/icons` 21, `@wordpress/data` 11, `@wordpress/api-fetch` 8, vitest 5, Vite 8, `@vitejs/plugin-react` 6, `@testing-library/jest-dom` 8, jsdom 31 and brain/monkey 2.8. The rebuilt `build/` assets work the same as before.
+- GitHub Actions updated to `actions/checkout` v7.
+
+### Security
+
+- Updated `cross-spawn` to 7.1.2 and `serialize-javascript` to 7.1.4 (development dependencies; not included in the plugin zip).
 
 ## [2.3.4] - 2026-12-02
 

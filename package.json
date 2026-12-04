@@ -1,6 +1,6 @@
 {
 	"name": "virtual-media-folders",
-	"version": "2.3.4",
+	"version": "2.3.5",
 	"description": "Virtual folder organization and smart management for the WordPress Media Library.",
 	"scripts": {
 		"build": "wp-scripts build",
@@ -15,16 +15,17 @@
 		"i18n:make-php": "wp i18n make-php languages/"
 	},
 	"devDependencies": {
-		"@testing-library/jest-dom": "^6.9.1",
+		"@testing-library/jest-dom": "^8.0.0",
 		"@testing-library/react": "^14.0.0",
-		"@testing-library/user-event": "^14.6.1",
-		"@vitejs/plugin-react": "^5.1.2",
+		"@testing-library/user-event": "^14.6.14",
+		"@vitejs/plugin-react": "^6.3.1",
 		"@wordpress/scripts": "^37.2.0",
 		"@wordpress/theme": "0.17.0",
-		"jsdom": "^24.0.0",
+		"jsdom": "^31.0.1",
 		"react": "^18.3.1",
 		"react-dom": "^18.3.1",
-		"vitest": "^4.1.11"
+		"vite": "^8.4.1",
+		"vitest": "^5.1.2"
 	},
 	"dependencies": {
 		"@dnd-kit/core": "^6.3.1",
@@ -36,5 +37,12 @@
 		"@wordpress/element": "latest",
 		"@wordpress/i18n": "latest",
 		"@wordpress/icons": "latest"
+	},
+	"overrides": {
+		"@wordpress/theme": {
+			"vite": "$vite"
+		},
+		"serialize-javascript": "^7.1.4",
+		"@wordpress/private-apis": "^3.3.0"
 	}
 }

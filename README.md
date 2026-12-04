@@ -39,7 +39,7 @@ Use the [**add-on manager**](https://github.com/soderlind/vmfa) to install and m
 
 ## Requirements
 
-- WordPress 6.8+
+- WordPress 7.0+
 - PHP 8.3+
 
 ## Installation
