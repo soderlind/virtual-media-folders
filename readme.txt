@@ -136,7 +136,7 @@ The [Migrate](https://github.com/soderlind/vmfa-migrate) add-on was created in r
 = 2.3.5 =
 * Added: Playwright acceptance tests that cover VMF with every VMFA add-on active.
 * Changed: Minimum WordPress version is now 7.0.
-* Changed: Updated dependencies, including @wordpress/components 45, @wordpress/icons 21, vitest 5 and PHPUnit 13.
+* Changed: Updated dependencies, including @wordpress/components 45, @wordpress/icons 21 and vitest 5.
 * Security: Updated cross-spawn and serialize-javascript (development dependencies).
 
 = 2.3.4 =
