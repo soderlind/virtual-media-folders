@@ -5,6 +5,12 @@ All notable changes to Virtual Media Folders will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Playwright acceptance tests in `tests/acceptance/` that cover VMF with every VMFA add-on active (16 criteria in `tests/acceptance/CRITERIA.md`).
+
 ## [2.3.4] - 2026-12-02
 
 ### Fixed

@@ -1,0 +1,14 @@
+{
+	"name": "vmf-acceptance",
+	"private": true,
+	"description": "Playwright acceptance tests for Virtual Media Folders with all add-ons active.",
+	"scripts": {
+		"test": "playwright test",
+		"report": "playwright show-report"
+	},
+	"devDependencies": {
+		"@playwright/test": "^1.61.1",
+		"@types/node": "^26.6.11"
+	},
+	"type": "module"
+}
