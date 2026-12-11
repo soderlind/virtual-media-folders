@@ -14,6 +14,8 @@ Virtual folder organization and intelligent management for the WordPress Media L
 
 Virtual Media Folders brings virtual folder organization to your WordPress Media Library. Organize your media files into hierarchical folders without moving files on disk—folders are virtual, so your URLs never change.
 
+https://www.youtube.com/watch?v=vqjrcmPU2m0
+
 = Features =
 
 * **Virtual Folders** – Create hierarchical folder structures to organize media
