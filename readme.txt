@@ -40,7 +40,7 @@ https://www.youtube.com/watch?v=vqjrcmPU2m0
 * [**Rules Engine**](https://github.com/soderlind/vmfa-rules-engine) – Rule-based automatic folder assignment for media uploads, based on metadata, file type, EXIF or IPTC data. 
 * [**Search**](https://github.com/soderlind/vmfa-search) – Fast, typo-tolerant search for the WordPress Media Library, powered by the Loupe Search engine.
 
-https://www.youtube.com/watch?v=bA4lf7ynz24
+
 
 = How It Works =
 
